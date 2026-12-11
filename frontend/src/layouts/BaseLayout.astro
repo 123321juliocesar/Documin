@@ -1,0 +1,232 @@
+---
+import '../styles/global.css';
+const {
+  title = 'Documenta IA | Crea documentos y contratos fácilmente',
+  description = 'Crea, edita y organiza documentos y contratos con plantillas dinámicas, autoguardado y asistencia de inteligencia artificial.',
+  privatePage = false,
+} = Astro.props;
+const localHosts = new Set(['localhost', '127.0.0.1']);
+const canonicalUrl = !privatePage && Astro.site && !localHosts.has(Astro.site.hostname)
+  ? new URL(Astro.url.pathname, Astro.site).toString()
+  : undefined;
+const locale = Astro.currentLocale || 'es';
+---
+<!doctype html>
+<html lang={locale} data-locale={locale}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#ffffff" />
+    <meta name="color-scheme" content="light" />
+    <meta name="description" content={description} />
+    <meta name="robots" content={privatePage ? 'noindex,nofollow' : 'index,follow,max-image-preview:large'} />
+    {canonicalUrl && <link rel="canonical" href={canonicalUrl} />}
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta property="og:locale" content={locale === 'qu' ? 'qu' : 'es_PE'} />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    {canonicalUrl && <meta property="og:url" content={canonicalUrl} />}
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    {canonicalUrl && Astro.url.pathname === '/' && (
+      <script is:inline type="application/ld+json" set:html={JSON.stringify({
+        '@context': 'https://schema.org',
+        '@type': 'WebSite',
+        name: 'Documenta IA',
+        url: canonicalUrl,
+        description,
+        inLanguage: locale,
+      })} />
+    )}
+    <title>{title}</title>
+    <script is:inline>
+      (() => {
+        try {
+          const locale = localStorage.getItem('documenta-locale');
+          if (locale === 'es' || locale === 'qu') {
+            document.documentElement.lang = locale;
+            document.documentElement.dataset.locale = locale;
+          }
+        } catch (error) {
+          console.error('No se pudo recuperar el idioma seleccionado.', error);
+        }
+      })();
+    </script>
+    <script is:inline>
+      (() => {
+        let theme;
+        try {
+          theme = localStorage.getItem('documenta-theme');
+        } catch {
+          theme = null;
+        }
+        if (theme !== 'light' && theme !== 'dark') {
+          theme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        }
+        document.documentElement.dataset.theme = theme;
+      })();
+    </script>
+    <script is:inline>
+      (() => {
+        let contrast;
+        try {
+          contrast = localStorage.getItem('documenta-contrast');
+        } catch {
+          contrast = null;
+        }
+        if (!['normal', 'white', 'black'].includes(contrast)) contrast = 'normal';
+        document.documentElement.dataset.contrast = contrast;
+      })();
+    </script>
+  </head>
+  <body>
+    <a href="#contenido-principal" class="skip-link">Saltar al contenido principal</a>
+    <slot />
+    <button
+      id="voice-navigation"
+      class="voice-navigation"
+      type="button"
+      aria-label="Activar navegación por voz"
+      aria-pressed="false"
+      hidden
+    >
+      <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 18.75a6 6 0 0 0 6-6v-1.5m-6 7.5a6 6 0 0 1-6-6v-1.5m6 7.5v3.75m-3.75 0h7.5M12 15.75a3 3 0 0 1-3-3V4.5a3 3 0 0 1 6 0v8.25a3 3 0 0 1-3 3Z" />
+      </svg>
+    </button>
+    <fieldset class="language-switch" aria-label="Idioma de la aplicación">
+      <legend>Idioma</legend>
+      <label><input type="radio" name="documenta-locale" value="es" /> Español</label>
+      <label><input type="radio" name="documenta-locale" value="qu" /> Quechua</label>
+      <span class="sr-only" aria-live="polite" data-locale-status></span>
+    </fieldset>
+    <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Cambiar a modo oscuro" title="Cambiar a modo oscuro" aria-pressed="false">☾</button>
+    <script is:inline>
+      (() => {
+        const button = document.getElementById('theme-toggle');
+        if (!button) return;
+
+        const updateButton = () => {
+          const isDark = document.documentElement.dataset.theme === 'dark';
+          button.textContent = isDark ? '☀' : '☾';
+          button.setAttribute('aria-label', isDark ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro');
+          button.title = isDark ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro';
+          button.setAttribute('aria-pressed', String(isDark));
+        };
+
+        updateButton();
+          window.addEventListener('documenta:appearance-change', updateButton);
+        button.addEventListener('click', () => {
+          const theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+          document.documentElement.dataset.theme = theme;
+          try {
+            localStorage.setItem('documenta-theme', theme);
+          } catch {
+            // The theme remains active for this page even if storage is unavailable.
+          }
+          window.dispatchEvent(new CustomEvent('documenta:appearance-change'));
+          updateButton();
+        });
+      })();
+    </script>
+    <script>
+      import { initializeI18n } from '../lib/i18n.js';
+      import { playButtonSound, prepareAudio } from '../lib/multimodal/feedback.js';
+
+      initializeI18n();
+      const unlockAudio = () => {
+        prepareAudio();
+        document.removeEventListener('pointerdown', unlockAudio);
+        document.removeEventListener('keydown', unlockAudio);
+      };
+      document.addEventListener('pointerdown', unlockAudio, { once: true });
+      document.addEventListener('keydown', unlockAudio, { once: true });
+      document.addEventListener('click', (event) => {
+        if (!event.isTrusted || !(event.target instanceof Element)) return;
+        const button = event.target.closest('button');
+        if (!button || button.disabled || button.getAttribute('aria-disabled') === 'true') return;
+        playButtonSound();
+      });
+    </script>
+    <script is:inline>
+      (() => {
+        const button = document.getElementById('voice-navigation');
+        if (!button) return;
+
+        const privatePage = location.pathname === '/app';
+        const SpeechRecognitionApi = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (!privatePage || !SpeechRecognitionApi) return;
+
+        button.hidden = false;
+        let recognition = null;
+
+        const commandMap = [
+          ['inicio', ['inicio', 'panel', 'principal']],
+          ['chat', ['chat', 'gemini', 'asistente']],
+          ['plantillas', ['plantillas', 'plantilla']],
+          ['documentos', ['documentos']],
+          ['borradores', ['borradores']],
+          ['archivados', ['archivados']],
+          ['configuracion', ['configuración', 'configuracion', 'ajustes']],
+          ['ayuda', ['ayuda', 'centro de ayuda']],
+        ];
+
+        const stopListening = () => {
+          if (!recognition) return;
+          recognition.__manualStop = true;
+          recognition.stop();
+          recognition = null;
+          button.setAttribute('aria-pressed', 'false');
+          button.setAttribute('aria-label', 'Activar navegación por voz');
+        };
+
+        button.addEventListener('click', () => {
+          if (recognition) {
+            stopListening();
+            return;
+          }
+
+          try {
+            const instance = new SpeechRecognitionApi();
+            recognition = instance;
+            instance.lang = 'es-PE';
+            instance.continuous = false;
+            instance.interimResults = false;
+            instance.onstart = () => {
+              button.setAttribute('aria-pressed', 'true');
+              button.setAttribute('aria-label', 'Escuchando. Pulsa para detener');
+            };
+            instance.onresult = (event) => {
+              const phrase = event.results[0][0].transcript.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+              const match = commandMap.find(([, words]) => words.some((word) => phrase.includes(word)));
+              if (match) {
+                window.dispatchEvent(new CustomEvent('documenta:voice-navigate', { detail: { view: match[0] } }));
+              } else {
+                const status = document.createElement('div');
+                status.className = 'sr-only';
+                status.setAttribute('role', 'status');
+                status.textContent = 'Comando no reconocido. Prueba: inicio, chat, plantillas, documentos o configuración.';
+                document.body.appendChild(status);
+                setTimeout(() => status.remove(), 4000);
+              }
+            };
+            instance.onerror = () => {
+              stopListening();
+              button.setAttribute('aria-label', 'No se pudo iniciar la voz. Activa el micrófono e inténtalo de nuevo');
+            };
+            instance.onend = () => {
+              if (recognition === instance) recognition = null;
+              button.setAttribute('aria-pressed', 'false');
+              button.setAttribute('aria-label', 'Activar navegación por voz');
+            };
+            instance.start();
+          } catch {
+            stopListening();
+          }
+        });
+      })();
+    </script>
+  </body>
+</html>

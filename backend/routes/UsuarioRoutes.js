@@ -1,0 +1,18 @@
+const {Router}=require('express');
+const c=require('../controller/UsuarioController');
+const m=require('../model/Usuario');
+const v=require('../middleware/validar');
+const {autenticar,soloAdmin}=require('../middleware/autorizacion');
+const {imagen}=require('../middleware/subidas');
+const r=Router();
+r.use(autenticar);
+r.get('/me',c.me);
+r.patch('/me',v(m.perfil),c.editar);
+r.patch('/me/password',v(m.cambioPassword),c.cambiarPassword);
+r.post('/me/foto',imagen.single('foto'),c.subirFoto);
+r.get('/me/foto',c.foto);
+r.get('/roles',soloAdmin,c.roles);
+r.get('/',soloAdmin,c.listar);
+r.patch('/:id/rol',soloAdmin,v(m.cambiarRol),c.cambiarRol);
+r.patch('/:id/estado',soloAdmin,v(m.cambiarEstado),c.cambiarEstado);
+module.exports=r;

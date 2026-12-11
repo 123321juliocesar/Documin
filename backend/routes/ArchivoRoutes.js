@@ -1,0 +1,14 @@
+const {Router}=require('express');
+const c=require('../controller/ArchivoController');
+const {autenticar,soloAdmin}=require('../middleware/autorizacion');
+const {documento}=require('../middleware/subidas');
+const validar=require('../middleware/validar');
+const m=require('../model/Archivo');
+const r=Router();
+r.use(autenticar);
+r.get('/',c.listar);
+r.post('/plantilla/:id',soloAdmin,documento.single('archivo'),validar(m.subir),c.subirPlantilla);
+r.post('/documento/:id',documento.single('archivo'),validar(m.subir),c.subirDocumento);
+r.get('/:id/descargar',c.descargar);
+r.delete('/:id',c.eliminar);
+module.exports=r;

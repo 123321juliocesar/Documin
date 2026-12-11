@@ -1,0 +1,14 @@
+const {Router}=require('express');
+const c=require('../controller/AuthController');
+const v=require('../middleware/validar');
+const m=require('../model/Usuario');
+const {autenticar}=require('../middleware/autorizacion');
+const {authLimit,mailLimit}=require('../middleware/limites');
+const r=Router();
+r.post('/registro',authLimit,v(m.registro),c.registrar);
+r.post('/login',authLimit,v(m.login),c.login);
+r.post('/correo-alternativo',autenticar,mailLimit,v(m.solicitudCorreoAlternativo),c.solicitarAlternativo);
+r.post('/verificar-correo-alternativo',mailLimit,v(m.verificarToken),c.verificarAlternativo);
+r.post('/olvide-password',mailLimit,v(m.olvidePassword),c.olvidePassword);
+r.post('/restablecer-password',mailLimit,v(m.nuevaPassword),c.restablecerPassword);
+module.exports=r;

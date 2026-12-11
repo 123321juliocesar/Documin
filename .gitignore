@@ -1,0 +1,33 @@
+# Dependencias y artefactos generados
+node_modules/
+**/node_modules/
+dist/
+**/dist/
+.astro/
+**/.astro/
+.cache/
+**/.cache/
+coverage/
+**/coverage/
+
+# Configuración local y credenciales
+.env
+.env.*
+**/.env
+**/.env.*
+!/.env.example
+!**/.env.example
+
+# Datos de almacenamiento local y temporales
+backend/data/
+backend/uploads/
+backend/temp/
+backend/tmp/
+*.log
+npm-debug.log*
+
+# Archivos de sistema y editores
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

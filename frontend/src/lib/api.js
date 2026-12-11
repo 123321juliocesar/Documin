@@ -1,0 +1,101 @@
+/** Cliente HTTP. Solo solicita rutas reales del backend Express. */
+export const API_BASE_URL = (import.meta.env.PUBLIC_API_URL || (import.meta.env.DEV ? 'http://localhost:3000/api' : '/api')).replace(/\/$/, '');
+const BASE = API_BASE_URL;
+const KEY = 'documenta_session';
+const inFlightReads = new Map();
+export const getSession = () => {
+  if (typeof window === 'undefined') return null;
+  try { return JSON.parse(sessionStorage.getItem(KEY) || localStorage.getItem(KEY) || 'null'); }
+  catch { return null; }
+};
+export function saveSession(data, recordar = false) {
+  sessionStorage.removeItem(KEY); localStorage.removeItem(KEY);
+  (recordar ? localStorage : sessionStorage).setItem(KEY, JSON.stringify(data));
+}
+export function clearSession() {
+  sessionStorage.removeItem(KEY); localStorage.removeItem(KEY);
+}
+export const isAdmin = (user) => user?.rol === 'Administrador' || user?.rol_nombre === 'Administrador';
+export class ApiError extends Error { constructor(message, status, code, extras) { super(message); this.name='ApiError'; this.status=status; this.code=code; this.extras=extras; } }
+export async function request(path, { method = 'GET', body, auth = true, signal, headers = {} } = {}) {
+  const token = getSession()?.token;
+  if (auth && !token) throw new ApiError('Debes iniciar sesión para continuar', 401, 'UNAUTHORIZED');
+  const readKey=method==='GET'&&!signal?`${auth?token:'public'}:${path}`:null;
+  if(readKey&&inFlightReads.has(readKey))return inFlightReads.get(readKey);
+  const run=async()=>{
+    const multipart = typeof FormData !== 'undefined' && body instanceof FormData;
+    const h = { ...headers };
+    if (!multipart && body !== undefined) h['Content-Type']='application/json';
+    if (auth && token) h['Authorization'] = `Bearer ${token}`;
+    let response;
+    try {
+      response = await fetch(BASE + path, { method, body: multipart ? body : body === undefined ? undefined : JSON.stringify(body), headers:h, signal, cache:'no-store' });
+    } catch(e) { if(e.name==='AbortError') throw e; throw new ApiError('No se pudo contactar con el servidor. Verifica tu conexión e inténtalo de nuevo.', 0, 'NETWORK'); }
+    if (!response.ok) {
+      const raw = await response.json().catch(()=>null);
+      if (response.status===401 && auth && typeof window !== 'undefined') window.dispatchEvent(new Event('documenta:unauthorized'));
+      throw new ApiError(raw?.error || raw?.message || `Error HTTP ${response.status}`, response.status, raw?.code, raw?.detalles || raw?.details);
+    }
+    if (response.status===204) return null;
+    return response.json();
+  };
+  if(!readKey)return run();
+  const pending=run();
+  inFlightReads.set(readKey,pending);
+  try{return await pending;}
+  finally{if(inFlightReads.get(readKey)===pending)inFlightReads.delete(readKey);}
+}
+export async function download(path, filename) {
+  const token = getSession()?.token;
+  if(!token) throw new ApiError('Inicia sesión para descargar',401,'UNAUTHORIZED');
+  const response = await fetch(BASE + path, {headers:{Authorization:`Bearer ${token}`},cache:'no-store'});
+  if(!response.ok) {const body=await response.json().catch(()=>({})); throw new ApiError(body.error||'No se pudo descargar', response.status,body.code);}
+  const blob = await response.blob();
+  const url=URL.createObjectURL(blob); const a=document.createElement('a');
+  a.href=url; a.download=filename; document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),1200);
+}
+export const api = {
+  register: (v) => request('/auth/registro',{method:'POST',body:v,auth:false}),
+  login: (v) => request('/auth/login',{method:'POST',body:v,auth:false}),
+  forgot: (correo) => request('/auth/olvide-password',{method:'POST',body:{correo},auth:false}),
+  reset: (token,passwordNueva) => request('/auth/restablecer-password',{method:'POST',body:{token,passwordNueva},auth:false}),
+  verifyAlt: (token,signal) => request('/auth/verificar-correo-alternativo',{method:'POST',body:{token},auth:false,signal}),
+  setAlt: (correo) => request('/auth/correo-alternativo',{method:'POST',body:{correo}}),
+  me: (signal) => request('/usuarios/me',{signal}),
+  profile: (body) => request('/usuarios/me',{method:'PATCH',body}),
+  password: (body) => request('/usuarios/me/password',{method:'PATCH',body}),
+  photo: (form) => request('/usuarios/me/foto',{method:'POST',body:form}),
+  users: (signal) => request('/usuarios',{signal}), roles: (signal) => request('/usuarios/roles',{signal}),
+  userRole: (id,id_rol) => request(`/usuarios/${id}/rol`,{method:'PATCH',body:{id_rol}}),
+  userState: (id,estado) => request(`/usuarios/${id}/estado`,{method:'PATCH',body:{estado}}),
+  types: (signal) => request('/tipos-documento',{auth:!!getSession()?.token,signal}),
+  newType: (body) => request('/tipos-documento',{method:'POST',body}),
+  editType: (id,body) => request(`/tipos-documento/${id}`,{method:'PATCH',body}),
+  templates: (qs='',signal) => request(`/plantillas${qs}`,{auth:!!getSession()?.token,signal}),
+  template: (id,signal) => request(`/plantillas/${id}`,{auth:!!getSession()?.token,signal}),
+  newTemplate: (body) => request('/plantillas',{method:'POST',body}),
+  editTemplate: (id,body) => request(`/plantillas/${id}`,{method:'PATCH',body}),
+  deactivateTemplate: (id) => request(`/plantillas/${id}`,{method:'DELETE'}),
+  docs: (estado,signal) => request(`/documentos${estado?`?estado=${encodeURIComponent(estado)}`:''}`,{signal}),
+  doc: (id,signal) => request(`/documentos/${id}`,{signal}),
+  newDoc: (body) => request('/documentos',{method:'POST',body}),
+  editDoc: (id,body) => request(`/documentos/${id}`,{method:'PATCH',body}),
+  autosave: (id,body) => request(`/documentos/${id}/autoguardado`,{method:'PUT',body}),
+  save: (id) => request(`/documentos/${id}/guardar`,{method:'POST'}),
+  generate: (id, signal) => request(`/documentos/${id}/generar-ia`,{method:'POST',signal}),
+  chat: (body) => request('/chat',{method:'POST',body}),
+  chat: (body) => request('/chat',{method:'POST',body}),
+  archive: (id) => request(`/documentos/${id}`,{method:'DELETE'}),
+  unarchive: (id) => request(`/documentos/${id}/desarchivar`,{method:'POST'}),
+  deleteArchivedDoc: (id) => request(`/documentos/${id}/permanente`,{method:'DELETE'}),
+  versions: (id,signal) => request(`/documentos/${id}/versiones`,{signal}),
+  getVersion: (id,n) => request(`/documentos/${id}/versiones/${n}`),
+  restore: (id,n) => request(`/documentos/${id}/versiones/${n}/restaurar`,{method:'POST'}),
+  files: (params,signal) => request('/archivos?'+new URLSearchParams(params),{signal}),
+  uploadDocFile: (id,form) => request(`/archivos/documento/${id}`,{method:'POST',body:form}),
+  uploadTemplateFile: (id,form) => request(`/archivos/plantilla/${id}`,{method:'POST',body:form}),
+  deleteFile: (id) => request(`/archivos/${id}`,{method:'DELETE'}),
+  downloadDoc: (id,fmt,version,name) => download(`/documentos/${id}/exportar?formato=${fmt}${version?'&version='+version:''}`,`${name || 'documento'}.${fmt}`),
+  downloadFile: (id,name) => download(`/archivos/${id}/descargar`,name || 'referencia'),
+};

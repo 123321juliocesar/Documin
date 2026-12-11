@@ -1,0 +1,9 @@
+User-agent: *
+Allow: /
+Disallow: /app
+Disallow: /ingresar
+Disallow: /registro
+Disallow: /recuperar
+Disallow: /restablecer-password
+Disallow: /restablecer-contrasena
+Disallow: /verificar-correo-recuperacion

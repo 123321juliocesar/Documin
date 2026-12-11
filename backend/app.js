@@ -1,0 +1,21 @@
+const express=require('express');
+const cors=require('cors');
+const helmet=require('helmet');
+const {env}=require('./config/env');
+const rutas=require('./routes');
+const {notFound,errorHandler}=require('./middleware/errores');
+const app=express();
+app.disable('x-powered-by');
+if(env.nodeEnv==='production')app.set('trust proxy',1);
+app.use(helmet());
+app.use(cors({origin:(origin,callback)=>{
+ if(!origin||env.corsOrigins.includes(origin))return callback(null,true);
+ callback(new Error('Origen CORS no permitido'));
+}}));
+app.use(express.json({limit:'1mb'}));
+app.use(express.urlencoded({extended:false,limit:'1mb'}));
+app.get('/health', (req,res)=>res.json({ok:true,servicio:'documentos-ia'}));
+app.use('/api',rutas);
+app.use(notFound);
+app.use(errorHandler);
+module.exports=app;

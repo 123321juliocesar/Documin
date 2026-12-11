@@ -1,0 +1,10 @@
+const {Router}=require('express');
+const m=require('../model/TipoDocumento');
+const c=require('../controller/CatalogoController');
+const validar=require('../middleware/validar');
+const {autenticar,authOpcional,soloAdmin}=require('../middleware/autorizacion');
+const r=Router();
+r.get('/',authOpcional,c.listar);
+r.post('/',autenticar,soloAdmin,validar(m.crear),c.crear);
+r.patch('/:id',autenticar,soloAdmin,validar(m.editar),c.editar);
+module.exports=r;

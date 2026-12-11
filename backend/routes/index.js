@@ -1,0 +1,10 @@
+const {Router}=require('express');
+const r=Router();
+r.use('/auth',require('./AuthRoutes'));
+r.use('/usuarios',require('./UsuarioRoutes'));
+r.use('/tipos-documento',require('./CatalogoRoutes'));
+r.use('/plantillas',require('./PlantillaRoutes'));
+r.use('/documentos',require('./DocumentoRoutes'));
+r.use('/chat',require('./ChatRoutes'));
+r.use('/archivos',require('./ArchivoRoutes'));
+module.exports=r;

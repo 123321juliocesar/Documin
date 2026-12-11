@@ -1,0 +1,69 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+const highlights = [
+  {num:'01',symbol:'▤',title:'Plantillas inteligentes',desc:'Contratos, cartas y solicitudes con formularios que se adaptan a los datos de cada plantilla.'},
+  {num:'02',symbol:'✦',title:'Redacción asistida por IA',desc:'Convierte tus respuestas en un primer borrador con Gemini. Tú decides qué conservar o editar.'},
+  {num:'03',symbol:'↗',title:'Editor intuitivo',desc:'Personaliza títulos, fuentes, alineaciones, listas, negritas y subrayados sin cambiar de herramienta.'},
+  {num:'04',symbol:'↺',title:'Autoguardado de borradores',desc:'Continúa tus documentos donde los dejaste con control de cambios y versiones guardadas.'},
+  {num:'05',symbol:'▣',title:'Todo en un solo lugar',desc:'Consulta tu historial, organiza tus documentos y vuelve a abrir cualquier versión guardada.'},
+  {num:'06',symbol:'⇩',title:'Exporta cuando esté listo',desc:'Después de revisar y confirmar el contenido, descarga Word o PDF desde tu cuenta.'},
+];
+const faqs = [
+  {q:'¿Puedo crear documentos sin registrarme?',a:'Puedes conocer la plataforma, explorar las funciones y revisar ejemplos. Para crear, guardar y descargar tus documentos debes iniciar sesión.'},
+  {q:'¿La inteligencia artificial crea contratos válidos automáticamente?',a:'La IA ayuda a redactar un borrador. Debes verificar la información, revisar las cláusulas y solicitar orientación profesional cuando sea necesario.'},
+  {q:'¿Puedo editar un documento después de guardarlo?',a:'Sí. Puedes abrirlo de nuevo, realizar cambios y guardar una nueva versión sin reemplazar el historial anterior.'},
+  {q:'¿Qué ocurre si cierro la página sin guardar?',a:'El editor intenta autoguardar los cambios en tu borrador mientras exista conexión. Comprueba el indicador de guardado antes de salir.'},
+  {q:'¿Qué formatos de descarga admite?',a:'Puedes exportar documentos guardados a Word (.docx) y PDF, cuando tu backend tenga configurado el servicio de exportación.'}
+];
+---
+<BaseLayout title="Documenta IA | Documentos claros, desde la primera idea" description="Crea contratos, cartas y solicitudes a partir de plantillas, con edición sencilla, borradores automáticos y ayuda de IA. Conoce Documenta IA.">
+  <header class="site-header">
+    <div class="container site-header-inner">
+      <a href="/" class="brand-mark" aria-label="Documenta IA — ir al inicio"><span class="brand-symbol" aria-hidden="true">▤</span><span>Documenta<span class="brand-muted"> IA</span></span></a>
+      <nav aria-label="Navegación pública" class="site-nav hidden lg:flex">
+        <a href="#beneficios">Beneficios</a><a href="#plantillas">Plantillas</a><a href="#proceso">Cómo funciona</a><a href="#preguntas">Preguntas</a>
+      </nav>
+      <div class="site-actions hidden sm:flex"><a class="btn btn-ghost" href="/ingresar">Iniciar sesión</a><a class="btn btn-primary" href="/registro">Crear cuenta <span aria-hidden="true">↗</span></a></div>
+      <details class="mobile-nav sm:hidden"><summary aria-label="Abrir navegación">Menú <span aria-hidden="true">☰</span></summary><nav aria-label="Navegación móvil"><a href="#beneficios">Beneficios</a><a href="#plantillas">Plantillas</a><a href="#proceso">Cómo funciona</a><a href="#preguntas">Preguntas</a><a href="/ingresar">Iniciar sesión</a><a href="/registro">Crear cuenta</a></nav></details>
+    </div>
+  </header>
+  <main id="contenido-principal">
+    <section class="hero-v2" aria-labelledby="hero-title">
+      <div class="container hero-v2-grid">
+        <div class="hero-v2-copy">
+          <div class="mini-label"><span class="mini-dot" aria-hidden="true"></span> TU ESPACIO DE REDACCIÓN INTELIGENTE</div>
+          <h1 id="hero-title">Documentos bien hechos.<br/><span>Sin empezar de cero.</span></h1>
+          <p>De una idea a un documento listo para revisar. Elige una plantilla, completa tus datos y redacta con ayuda de IA en una interfaz hecha para personas.</p>
+          <div class="hero-cta"><a href="/registro" class="btn btn-primary btn-lg">Comenzar ahora <span aria-hidden="true">↗</span></a><a href="#proceso" class="btn btn-outline btn-lg">Descubre cómo funciona <span aria-hidden="true">↓</span></a></div>
+          <div class="hero-trust"><span><b aria-hidden="true">✓</b> Formularios dinámicos</span><span><b aria-hidden="true">✓</b> Autoguardado</span><span><b aria-hidden="true">✓</b> Word y PDF</span></div>
+        </div>
+        <div class="hero-art" role="img" aria-label="Ilustración del editor: contrato con herramientas de formato y estado guardado">
+          <div class="hero-art-frame">
+            <div class="mock-top"><span class="mock-logo">▤</span><strong>Editor de documentos</strong><div class="mock-window-dots" aria-hidden="true"><i></i><i></i><i></i></div></div>
+            <div class="mock-controls"><span>Arial⌄</span><span><b>B</b></span><span><i>I</i></span><span><u>U</u></span><span>≡</span><span class="mock-saved">● Guardado</span></div>
+            <div class="mock-paper"><div class="mock-eyebrow">DOCUMENTO FORMAL</div><h2>Contrato de servicios</h2><div class="mock-rule"></div><div class="mock-paragraph"><i></i><i></i><i></i><i></i></div><h3>Primera cláusula</h3><div class="mock-paragraph"><i></i><i></i><i></i></div><h3>Segunda cláusula</h3><div class="mock-paragraph"><i></i><i></i><i></i></div><div class="mock-signature"></div></div>
+            <div class="mock-footer"><span>Últimos cambios guardados</span><span>◉ 100%</span></div>
+          </div>
+          <div class="hero-floating"><div class="floating-icon">✦</div><div><strong>Listo para revisar</strong><span>Redactado con asistencia de IA</span></div><span aria-hidden="true">✓</span></div>
+        </div>
+      </div>
+    </section>
+    <div class="category-strip"><div class="container"><span>PARA TUS DOCUMENTOS MÁS IMPORTANTES</span><strong>Contratos</strong><strong>Cartas</strong><strong>Solicitudes</strong><strong>Declaraciones</strong><strong>Autorizaciones</strong></div></div>
+    <section class="section-v2" id="beneficios" aria-labelledby="benefits-title"><div class="container"><div class="section-v2-top"><div><div class="overline">UNA FORMA MÁS SIMPLE DE REDACTAR</div><h2 id="benefits-title">Todo lo que necesitas.<br/><span>Solo lo que necesitas.</span></h2></div><p>Un proceso claro, herramientas familiares y un espacio para cada documento. Sin pantallas recargadas ni pasos innecesarios.</p></div>
+      <div class="benefit-grid">{highlights.map(x=><article class="benefit-card"><div class="benefit-top"><span class="benefit-glyph" aria-hidden="true">{x.symbol}</span><span class="benefit-number">{x.num}</span></div><h3>{x.title}</h3><p>{x.desc}</p></article>)}</div>
+    </div></section>
+    <section class="section-v2 alt-section" id="plantillas" aria-labelledby="templates-title"><div class="container"><div class="section-v2-top"><div><div class="overline">BIBLIOTECA DE PLANTILLAS</div><h2 id="templates-title">Empieza con una<br/>base bien estructurada.</h2></div><p>Descubre ejemplos de documentos que tu sistema puede ofrecer. La disponibilidad dependerá de las plantillas publicadas por el administrador.</p></div>
+      <div class="template-showcase-grid">
+        <article class="template-showcase"><div class="template-sample"><span>DOC / 01</span><div class="paper-icon" aria-hidden="true">▤</div></div><div class="template-showcase-body"><small>CONTRATO</small><h3>Contrato de alquiler</h3><p>Organiza las condiciones y los datos de ambas partes.</p><a href="/registro" aria-label="Crear cuenta para usar contrato de alquiler">Explorar con una cuenta <span aria-hidden="true">↗</span></a></div></article>
+        <article class="template-showcase"><div class="template-sample"><span>DOC / 02</span><div class="paper-icon" aria-hidden="true">✉</div></div><div class="template-showcase-body"><small>CARTA</small><h3>Carta de renuncia</h3><p>Prepara comunicaciones formales y personalizables.</p><a href="/registro" aria-label="Crear cuenta para usar carta de renuncia">Explorar con una cuenta <span aria-hidden="true">↗</span></a></div></article>
+        <article class="template-showcase"><div class="template-sample"><span>DOC / 03</span><div class="paper-icon" aria-hidden="true">☷</div></div><div class="template-showcase-body"><small>SOLICITUD</small><h3>Solicitud administrativa</h3><p>Redacta solicitudes claras para distintos trámites.</p><a href="/registro" aria-label="Crear cuenta para usar solicitud administrativa">Explorar con una cuenta <span aria-hidden="true">↗</span></a></div></article>
+      </div>
+    </div></section>
+    <section class="section-v2" id="proceso" aria-labelledby="process-title"><div class="container"><div class="center-heading"><div class="overline">CÓMO FUNCIONA</div><h2 id="process-title">De la idea al documento,<br/>en tres pasos.</h2><p>Un flujo simple desde tu primera visita hasta el documento final.</p></div>
+      <ol class="process-list"><li><div class="process-number">01</div><div><h3>Elige una plantilla</h3><p>Selecciona el tipo de documento que necesitas y completa sus campos.</p></div></li><li><div class="process-number">02</div><div><h3>Genera y personaliza</h3><p>Solicita ayuda a Gemini para redactar un borrador. Revísalo y edítalo con las herramientas del editor.</p></div></li><li><div class="process-number">03</div><div><h3>Guarda y exporta</h3><p>Retoma tus borradores, conserva versiones y descarga Word o PDF cuando esté listo.</p></div></li></ol>
+    </div></section>
+    <section class="section-v2 faq-v2" id="preguntas" aria-labelledby="faq-title"><div class="container faq-layout"><div><div class="overline">TE AYUDAMOS A EMPEZAR</div><h2 id="faq-title">Preguntas<br/>frecuentes.</h2><p>Lo esencial antes de crear tu primera cuenta.</p><a href="/registro" class="btn btn-outline">Crear una cuenta <span aria-hidden="true">↗</span></a></div><div class="faq-list">{faqs.map(x=><details><summary>{x.q}<span aria-hidden="true">＋</span></summary><p>{x.a}</p></details>)}</div></div></section>
+    <section class="section-v2"><div class="container"><div class="final-cta"><div><div class="overline">COMIENZA CUANDO QUIERAS</div><h2>Menos tiempo dando formato.<br/>Más tiempo creando.</h2><p>Empieza con una plantilla y haz que cada documento se sienta más sencillo.</p></div><a href="/registro" class="btn btn-white btn-lg">Crear mi cuenta <span aria-hidden="true">↗</span></a></div></div></section>
+  </main>
+  <footer class="footer-v2"><div class="container"><a href="/" class="brand-mark"><span class="brand-symbol">▤</span> Documenta IA</a><p>Asistencia de redacción. Verifica siempre el contenido antes de usarlo.</p><nav aria-label="Enlaces del pie"><a href="#beneficios">Beneficios</a><a href="#preguntas">Ayuda</a><a href="/ingresar">Iniciar sesión</a></nav><span>© {new Date().getFullYear()} Documenta IA</span></div></footer>
+</BaseLayout>

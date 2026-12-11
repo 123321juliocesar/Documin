@@ -1,0 +1,14 @@
+const { z } = require('zod');
+const email = z.string().trim().email().max(150).transform(v => v.toLowerCase());
+const clave = z.string().min(10, 'La contraseña requiere al menos 10 caracteres').max(100);
+const registro = z.object({ nombres: z.string().trim().min(2).max(100), apellidos: z.string().trim().min(2).max(100), correo: email, password: clave }).strict();
+const login = z.object({ correo: email, password: z.string().min(1) }).strict();
+const perfil = z.object({ nombres: z.string().trim().min(2).max(100).optional(), apellidos: z.string().trim().min(2).max(100).optional() }).strict().refine(v => Object.keys(v).length > 0);
+const cambioPassword = z.object({ passwordActual: z.string(), passwordNueva: clave }).strict();
+const solicitudCorreoAlternativo = z.object({ correo: email }).strict();
+const olvidePassword = z.object({ correo: email }).strict();
+const verificarToken = z.object({ token: z.string().regex(/^[a-f0-9]{64}$/) }).strict();
+const nuevaPassword = verificarToken.extend({ passwordNueva: clave });
+const cambiarRol = z.object({ id_rol: z.number().int().positive() }).strict();
+const cambiarEstado = z.object({ estado: z.enum(['activo','inactivo']) }).strict();
+module.exports = { registro, login, perfil, cambioPassword, solicitudCorreoAlternativo, olvidePassword, verificarToken, nuevaPassword, cambiarRol, cambiarEstado, email };

@@ -1,0 +1,106 @@
+@base = http://localhost:3000
+@token = PON_AQUI_JWT
+@admin = PON_AQUI_JWT_ADMIN
+
+### Salud del servidor
+GET {{base}}/health
+
+### Registro (siempre rol Usuario)
+POST {{base}}/api/auth/registro
+Content-Type: application/json
+
+{"nombres":"Julio","apellidos":"Gonzales","correo":"julio@ejemplo.com","password":"Segura1234!"}
+
+### Iniciar sesión
+POST {{base}}/api/auth/login
+Content-Type: application/json
+
+{"correo":"julio@ejemplo.com","password":"Segura1234!"}
+
+### Perfil
+GET {{base}}/api/usuarios/me
+Authorization: Bearer {{token}}
+
+### Registrar correo alternativo (requiere abrir enlace recibido)
+POST {{base}}/api/auth/correo-alternativo
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"correo":"alternativo@ejemplo.com"}
+
+### Verificar correo alternativo con token del email
+POST {{base}}/api/auth/verificar-correo-alternativo
+Content-Type: application/json
+
+{"token":"PEGA_EL_TOKEN_HEX_64"}
+
+### Solicitar recuperación por correo principal o alternativo verificado
+POST {{base}}/api/auth/olvide-password
+Content-Type: application/json
+
+{"correo":"alternativo@ejemplo.com"}
+
+### Restablecer contraseña con token enviado por correo
+POST {{base}}/api/auth/restablecer-password
+Content-Type: application/json
+
+{"token":"PEGA_EL_TOKEN_HEX_64","passwordNueva":"OtraClaveSegura123!"}
+
+### Crear plantilla (admin)
+POST {{base}}/api/plantillas
+Authorization: Bearer {{admin}}
+Content-Type: multipart/form-data; boundary=plantillaBoundary
+
+--plantillaBoundary
+Content-Disposition: form-data; name="datos"
+Content-Type: application/json
+
+{"id_tipo_documento":1,"nombre":"Contrato de alquiler","descripcion":"Alquiler de vivienda","estructura":{"campos":[{"clave":"arrendador","etiqueta":"Arrendador","tipo":"texto","obligatorio":true},{"clave":"arrendatario","etiqueta":"Arrendatario","tipo":"texto","obligatorio":true},{"clave":"monto","etiqueta":"Monto mensual","tipo":"moneda","obligatorio":true}],"contenido_base":"Contrato de alquiler...","instrucciones_ia":"Español formal."}}
+--plantillaBoundary
+Content-Disposition: form-data; name="archivo"; filename="plantilla.pdf"
+Content-Type: application/pdf
+
+< ./plantilla.pdf
+--plantillaBoundary--
+
+### Listar plantillas
+GET {{base}}/api/plantillas
+
+### Crear documento borrador
+POST {{base}}/api/documentos
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"id_plantilla":1,"nombre":"Mi primer contrato","descripcion":"Alquiler"}
+
+### Autoguardado (revisionEsperada comienza en 0)
+PUT {{base}}/api/documentos/1/autoguardado
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"revisionEsperada":0,"formData":{"arrendador":"Ana Lopez","arrendatario":"Luis Perez","monto":1200},"contenido":"","contexto":"Un año de duración"}
+
+### Generar texto con Gemini (requiere clave GEMINI_API_KEY)
+POST {{base}}/api/documentos/1/generar-ia
+Authorization: Bearer {{token}}
+
+### Guardar versión (debe haber autoguardado)
+POST {{base}}/api/documentos/1/guardar
+Authorization: Bearer {{token}}
+
+### Historial de versiones
+GET {{base}}/api/documentos/1/versiones
+Authorization: Bearer {{token}}
+
+### Descargar PDF
+GET {{base}}/api/documentos/1/exportar?formato=pdf
+Authorization: Bearer {{token}}
+
+### Descargar Word
+GET {{base}}/api/documentos/1/exportar?formato=docx
+Authorization: Bearer {{token}}
+
+### Subir foto (usar multipart desde Postman con campo 'foto')
+# POST {{base}}/api/usuarios/me/foto
+# Authorization: Bearer {{token}}
+# Content-Type: multipart/form-data

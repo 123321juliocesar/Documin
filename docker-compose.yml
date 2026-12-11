@@ -1,0 +1,80 @@
+services:
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    environment:
+      NODE_ENV: production
+      PORT: "3002"
+      DB_HOST: ${DB_HOST:?Define DB_HOST with the MySQL hostname reachable from Dokploy}
+      DB_PORT: ${DB_PORT:-3306}
+      DB_USER: ${DB_USER:?Define DB_USER}
+      DB_PASSWORD: ${DB_PASSWORD:?Define DB_PASSWORD}
+      DB_NAME: ${DB_NAME:?Define DB_NAME}
+      DB_CONNECTION_LIMIT: ${DB_CONNECTION_LIMIT:-10}
+      JWT_SECRET: ${JWT_SECRET:?Define a JWT_SECRET of at least 32 characters}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-1h}
+      STORAGE_DRIVER: ${STORAGE_DRIVER:-cloudinary}
+      CLOUDINARY_CLOUD_NAME: ${CLOUDINARY_CLOUD_NAME:-}
+      CLOUDINARY_API_KEY: ${CLOUDINARY_API_KEY:-}
+      CLOUDINARY_API_SECRET: ${CLOUDINARY_API_SECRET:-}
+      NETLIFY_SITE_ID: ${NETLIFY_SITE_ID:-}
+      NETLIFY_API_TOKEN: ${NETLIFY_API_TOKEN:-}
+      NETLIFY_BLOBS_REGION: ${NETLIFY_BLOBS_REGION:-us-east-2}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3-flash-preview}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_SECURE: ${SMTP_SECURE:-false}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+      DEV_EMAIL_LOG: ${DEV_EMAIL_LOG:-false}
+      CORS_ORIGIN: ${CORS_ORIGIN:?Set CORS_ORIGIN to the public frontend origin}
+      FRONTEND_URL: ${FRONTEND_URL:?Set FRONTEND_URL to the public frontend URL}
+    expose:
+      - "3002"
+    restart: unless-stopped
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "require('http').get('http://127.0.0.1:3002/health', r => process.exit(r.statusCode === 200 ? 0 : 1)).on('error', () => process.exit(1))"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    networks:
+      - documenta-internal
+      - dokploy-shared
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        PUBLIC_API_URL: ${PUBLIC_API_URL:-/api}
+        PUBLIC_SITE_URL: ${PUBLIC_SITE_URL:?Set PUBLIC_SITE_URL to the public frontend URL}
+    expose:
+      - "80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    networks:
+      - documenta-internal
+      - dokploy-shared
+
+networks:
+  documenta-internal:
+    driver: bridge
+  dokploy-shared:
+    external: true
+    name: ${DOKPLOY_NETWORK_NAME:-dokploy-network}

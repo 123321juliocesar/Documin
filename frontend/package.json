@@ -1,0 +1,36 @@
+{
+  "name": "documenta-ia-astro6-tailwind4",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24 <25"
+  },
+  "scripts": {
+    "dev": "astro dev --host 0.0.0.0",
+    "build": "astro build",
+    "preview": "astro preview --host 0.0.0.0",
+    "check": "astro check",
+    "check:static": "node scripts/verificar.mjs"
+  },
+  "dependencies": {
+    "@astrojs/react": "^5.0.7",
+    "@heroicons/react": "^2.2.0",
+    "@tailwindcss/vite": "^4.0.0",
+    "@tiptap/core": "^3.0.0",
+    "@tiptap/extension-placeholder": "^3.0.0",
+    "@tiptap/extension-text-align": "^3.0.0",
+    "@tiptap/extension-text-style": "^3.0.0",
+    "@tiptap/react": "^3.0.0",
+    "@tiptap/starter-kit": "^3.0.0",
+    "astro": "^6.0.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "tailwindcss": "^4.0.0"
+  },
+  "devDependencies": {
+    "@astrojs/check": "^0.9.0",
+    "typescript": "^5.8.0",
+    "vite": "^7.3.8"
+  }
+}

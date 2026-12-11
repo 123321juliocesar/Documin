@@ -1,0 +1,5 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import AuthPage from '../components/AuthPage.jsx';
+---
+<BaseLayout title="Crear cuenta · Documenta IA" privatePage={true}><AuthPage client:load mode="register" /></BaseLayout>

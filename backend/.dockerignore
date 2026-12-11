@@ -1,0 +1,12 @@
+node_modules
+.git
+.env
+.env.*
+data
+uploads
+temp
+tmp
+dist
+.astro
+coverage
+*.log
