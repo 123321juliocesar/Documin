@@ -9,6 +9,7 @@ const r=Router();
 // Las dos rutas públicas solo exponen plantillas activas.
 r.get('/',authOpcional,c.listar);
 r.get('/:id',authOpcional,c.detalle);
+r.post('/analizar',autenticar,soloAdmin,documento.single('archivo'),validar(m.analizar),c.analizar);
 r.post('/',autenticar,soloAdmin,documento.single('archivo'),plantillaMultipart,validar(m.crear),c.crear);
 r.patch('/:id',autenticar,soloAdmin,validar(m.editar),c.editar);
 r.delete('/:id',autenticar,soloAdmin,c.desactivar);

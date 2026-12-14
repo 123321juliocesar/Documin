@@ -95,11 +95,12 @@ test('guarda y usa la URL de Cloudinary al crear, leer y editar una plantilla',a
  const creada=await Service.crear({
   id_tipo_documento:2,
   nombre:'Contrato',
-  estructura
+  estructura:{...estructura,campos:[]}
  },{id_usuario:4},{originalname:'plantilla.pdf',buffer:pdf,size:pdf.length});
  assert.equal(creada.contenido_base_extraido,true);
  assert.equal(creada.secure_url,undefined);
  assert.match(referencias[0].valor.contenido_base,/CONTRATO DE PRUEBA/);
+ assert.deepEqual(referencias[0].valor.campos,[]);
  assert.equal(plantilla.resource_type,'raw');
  assert.equal(plantilla.delivery_type,'private');
  assert.equal(plantilla.public_id,'plantillas/plantilla-1.json');
@@ -113,9 +114,10 @@ test('guarda y usa la URL de Cloudinary al crear, leer y editar una plantilla',a
  await Service.crear({
   id_tipo_documento:2,
   nombre:'Contrato DOCX',
-  estructura
+  estructura:{...estructura,campos:[]}
  },{id_usuario:4},{originalname:'plantilla.docx',buffer:docx,size:docx.length});
  assert.match(referencias[1].valor.contenido_base,/CONTENIDO DOCX DE PRUEBA/);
+ assert.deepEqual(referencias[1].valor.campos,[]);
 
  await Service.crear({
   id_tipo_documento:2,

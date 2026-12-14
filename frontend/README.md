@@ -69,7 +69,7 @@ Astro **no se conecta directamente a MySQL**. MySQL se queda en tu Express; Astr
 - Conserva la base `sistema_documentos` y las 8 tablas que ya implementaste.
 - Comprueba que la tabla `usuarios` tenga `correo_recuperacion` y `correo_recuperacion_verificado_en`; de otro modo el registro fallará con `ER_BAD_FIELD_ERROR` (ocurrió anteriormente en tu proyecto).
 - El frontend no inventa integración con Google: no aparece “Continuar con Google” porque tu backend no tiene OAuth.
-- La conexión Gemini/Netlify Blobs/SMTP se configura **en el backend**, nunca en variables públicas del frontend.
+- Las claves y modelos de Gemini/OpenAI, Netlify Blobs y SMTP se configuran **en el backend**, nunca en variables públicas del frontend.
 
 ### Rutas reales que se consumen
 
@@ -86,7 +86,7 @@ Astro **no se conecta directamente a MySQL**. MySQL se queda en tu Express; Astr
 | Documentos privados | `GET/POST /api/documentos`, `GET/PATCH /api/documentos/:id` |
 | Autoguardado | `PUT /api/documentos/:id/autoguardado` (con `revisionEsperada`) |
 | Guardar versión | `POST /api/documentos/:id/guardar` |
-| Gemini | `POST /api/documentos/:id/generar-ia` |
+| IA (Gemini u OpenAI) | `POST /api/documentos/:id/generar-ia` |
 | Historial | `GET /api/documentos/:id/versiones` |
 | Exportación | `GET /api/documentos/:id/exportar?formato=pdf` o `docx` |
 | Administración | CRUD de `/api/plantillas`, `/api/tipos-documento`, `/api/usuarios` (permisos admin) |
@@ -101,7 +101,7 @@ Las páginas privadas solo consumen información real tras la autenticación. La
 - `/recuperar` — Recuperación segura por correo principal o alternativo verificado.
 - `/restablecer-password?token=...` — Enlace de recuperación.
 - `/verificar-correo-recuperacion?token=...` — Verificación de correo alternativo.
-- `/app` — Dashboard, plantillas, borradores, documentos, editor, versiones, Word/PDF, ajustes y administración (por rol).
+- `/app` — Dashboard, plantillas, borradores, documentos, editor, versiones, Word/PDF, ajustes y administración (por rol). En plantillas estructuradas, el administrador revisa los campos detectados antes de publicar; el usuario puede generar o editar valores, comprobar campos obligatorios y abrir una vista previa del documento original completado.
 
 ## 4. Guía visual, cinco estados de UX y accesibilidad
 

@@ -6,5 +6,6 @@ r.use('/tipos-documento',require('./CatalogoRoutes'));
 r.use('/plantillas',require('./PlantillaRoutes'));
 r.use('/documentos',require('./DocumentoRoutes'));
 r.use('/chat',require('./ChatRoutes'));
+r.use('/ai',require('./AIRoutes'));
 r.use('/archivos',require('./ArchivoRoutes'));
 module.exports=r;

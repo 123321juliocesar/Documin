@@ -2,7 +2,10 @@ const PDFDocument=require('pdfkit');
 const {Document,Packer,Paragraph,TextRun,HeadingLevel}=require('docx');
 const Docxtemplater=require('docxtemplater');
 const PizZip=require('pizzip');
+const {PDFDocument:PdfLibDocument,StandardFonts,rgb}=require('pdf-lib');
 const HttpError=require('../utils/HttpError');
+const {validarValores,camposPendientes}=require('./PlantillaCamposService');
+const DocxLocator=require('./DocxLocatorService');
 function textoPlano(value){
  return String(value||'')
   .replace(/<br\s*\/?>/gi,'\n')
@@ -27,11 +30,192 @@ function generarDocxBasico(titulo,texto){
  const doc=new Document({sections:[{children:[new Paragraph({text:titulo,heading:HeadingLevel.HEADING_1}),...parrafos]}]});
  return Packer.toBuffer(doc);
 }
+function prepararAnclasDocx(zip,campos,values){
+ const resolved=DocxLocator.resolveFields(zip.generate({type:'nodebuffer'}),campos);
+ return DocxLocator.prepareMarkers(zip,resolved.fields,values);
+}
+function generarDocxConCampos(source,campos,values){
+ try{
+  const zip=new PizZip(source);
+  const internalValues=prepararAnclasDocx(zip,campos,values);
+  const doc=new Docxtemplater(zip,{
+   paragraphLoop:true,
+   linebreaks:true,
+   stripInvalidXMLChars:true,
+   nullGetter:part=>part.module?'':`{${part.value}}`
+  });
+  const datos=Object.fromEntries(campos.map(campo=>[campo.clave,values[campo.clave]||'']));
+  doc.render({...datos,...internalValues});
+  return {
+   bytes:doc.getZip().generate({type:'nodebuffer',compression:'DEFLATE'}),
+   tipoMime:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+   extension:'docx',
+  };
+ }catch(error){
+  if(error instanceof HttpError)throw error;
+  throw new HttpError(422,'No se pudo completar la copia DOCX sin alterar el original','INVALID_DOCX_TEMPLATE');
+ }
+}
+function wrapLine(text,font,size,width){
+ const words=String(text).split(/\s+/).filter(Boolean);
+ if(!words.length)return [''];
+ const lines=[];
+ let line='';
+ for(const word of words){
+  const candidate=line?`${line} ${word}`:word;
+  if(font.widthOfTextAtSize(candidate,size)<=width){line=candidate;continue;}
+  if(line)lines.push(line);
+  line='';
+  if(font.widthOfTextAtSize(word,size)<=width){line=word;continue;}
+  let chunk='';
+  for(const character of Array.from(word)){
+   const next=chunk+character;
+   if(font.widthOfTextAtSize(next,size)>width){
+    if(!chunk)throw new HttpError(422,'El texto no cabe en la ubicación de la plantilla','TEMPLATE_FIELD_OVERFLOW');
+    lines.push(chunk);
+    chunk=character;
+   }else chunk=next;
+  }
+  line=chunk;
+ }
+ if(line)lines.push(line);
+ return lines;
+}
+function ajustarTexto(text,font,width,height,ubicacion){
+ if(width<=0||height<=0)throw new HttpError(422,'La ubicación del campo no tiene dimensiones válidas','TEMPLATE_FIELD_POSITION_INVALID');
+ const maxLines=ubicacion.lineas_maximas||1;
+ const startSize=ubicacion.tamano_fuente||11;
+ for(let size=startSize;size>=6;size-=0.5){
+  const lines=String(text).split(/\r?\n/).flatMap(line=>wrapLine(line,font,size,width));
+  if(lines.length<=maxLines&&lines.length*size*1.2<=height){
+   return {lines,size,lineHeight:size*1.2};
+  }
+ }
+ throw new HttpError(422,'El valor no cabe en el espacio de la plantilla. Acórtalo antes de exportar.','TEMPLATE_FIELD_OVERFLOW');
+}
+function alinearX(alineacion,line,font,size,x,width){
+ const textWidth=font.widthOfTextAtSize(line,size);
+ if(alineacion==='center')return x+Math.max(0,(width-textWidth)/2);
+ if(alineacion==='right')return x+Math.max(0,width-textWidth);
+ return x;
+}
+function dibujarTexto(page,font,text,ubicacion,box){
+ const {lines,size,lineHeight}=ajustarTexto(text,font,box.width,box.height,ubicacion);
+ const top=box.y+box.height;
+ lines.forEach((line,index)=>{
+  page.drawText(line,{
+   x:alinearX(ubicacion.alineacion,line,font,size,box.x,box.width),
+   y:top-size-(index*lineHeight),
+   size,
+   font,
+   color:rgb(0,0,0),
+   maxWidth:box.width,
+  });
+ });
+}
+function posicionPdf(page,ubicacion){
+ if(!ubicacion||!['pdf_position','image_position'].includes(ubicacion.tipo)||ubicacion.ancho<=0||ubicacion.alto<=0){
+  throw new HttpError(422,'El campo no tiene una posición de salida válida','TEMPLATE_FIELD_POSITION_INVALID');
+ }
+ const {width,height}=page.getSize();
+ const x=width*ubicacion.x/1000;
+ const top=height*ubicacion.y/1000;
+ const boxWidth=width*ubicacion.ancho/1000;
+ const boxHeight=height*ubicacion.alto/1000;
+ if(x+boxWidth>width||top+boxHeight>height)throw new HttpError(422,'La posición del campo excede los límites de la página','TEMPLATE_FIELD_POSITION_INVALID');
+ return {x,y:height-top-boxHeight,width:boxWidth,height:boxHeight};
+}
+async function rellenarPdf(pdf,campos,values){
+ const font=await pdf.embedFont(StandardFonts.Helvetica);
+ const form=pdf.getForm();
+ let formChanged=false;
+ for(const campo of campos){
+  const value=values[campo.clave]||'';
+  if(!value)continue;
+  const ubicacion=campo.ubicacion;
+  if(ubicacion?.tipo==='pdf_form'){
+   if(!ubicacion.nombre_campo_pdf)throw new HttpError(422,`El campo "${campo.etiqueta}" no tiene un nombre de formulario PDF`,'TEMPLATE_FIELD_POSITION_INVALID');
+   let pdfField;
+   try{pdfField=form.getField(ubicacion.nombre_campo_pdf);}
+   catch{throw new HttpError(422,`No se encontró el campo PDF "${ubicacion.nombre_campo_pdf}"`,'TEMPLATE_FIELD_POSITION_INVALID');}
+   if(typeof pdfField.setText==='function'){
+    const maxLength=pdfField.getMaxLength?.();
+    if(maxLength&&Array.from(value).length>maxLength)throw new HttpError(422,`El campo PDF "${campo.etiqueta}" excede su longitud`,'TEMPLATE_FIELD_TOO_LONG');
+    const widget=pdfField.acroField.getWidgets()[0];
+    const rect=widget?.getRectangle?.();
+    if(rect){
+     const fit=ajustarTexto(value,font,rect.width,rect.height,ubicacion);
+     pdfField.setFontSize?.(fit.size);
+    }
+    pdfField.setText(value);
+    formChanged=true;
+    continue;
+   }
+   if(typeof pdfField.select==='function'){
+    pdfField.select(value);
+    formChanged=true;
+    continue;
+   }
+   throw new HttpError(422,`El campo PDF "${campo.etiqueta}" no admite texto ni selección`,'TEMPLATE_FIELD_POSITION_INVALID');
+  }
+  const pageIndex=(ubicacion?.pagina||0)-1;
+  const page=pdf.getPages()[pageIndex];
+  if(!page)throw new HttpError(422,`No existe la página configurada para "${campo.etiqueta}"`,'TEMPLATE_FIELD_POSITION_INVALID');
+  dibujarTexto(page,font,value,ubicacion,posicionPdf(page,ubicacion));
+ }
+ if(formChanged){
+  form.updateFieldAppearances(font);
+  form.flatten();
+ }
+ return {
+  bytes:Buffer.from(await pdf.save()),
+  tipoMime:'application/pdf',
+  extension:'pdf',
+ };
+}
+async function generarPdfConCampos(source,campos,values){
+ let pdf;
+ try{pdf=await PdfLibDocument.load(source);}
+ catch{throw new HttpError(422,'No se pudo leer el PDF original de la plantilla','INVALID_TEMPLATE_PDF');}
+ return rellenarPdf(pdf,campos,values);
+}
+async function generarPdfDesdeImagen(source,campos,values){
+ let imagen;
+ try{
+  const sharp=require('sharp');
+  const result=await sharp(source).rotate().png().toBuffer({resolveWithObject:true});
+  imagen={bytes:result.data,width:result.info.width,height:result.info.height};
+ }catch{throw new HttpError(422,'No se pudo preparar la imagen original de la plantilla','INVALID_TEMPLATE_IMAGE');}
+ const pdf=await PdfLibDocument.create();
+ const embedded=await pdf.embedPng(imagen.bytes);
+ const scale=Math.min(72/96,14400/imagen.width,14400/imagen.height);
+ const width=imagen.width*scale,height=imagen.height*scale;
+ const page=pdf.addPage([width,height]);
+ page.drawImage(embedded,{x:0,y:0,width,height});
+ return rellenarPdf(pdf,campos,values);
+}
+async function renderizarPlantillaOriginal({source,mimeType,fields,values,allowPending=false}){
+ const normalizados=validarValores(fields,values||{});
+ const pendientes=camposPendientes(fields,normalizados);
+if(pendientes.length&&!allowPending)throw new HttpError(422,'Completa los campos obligatorios antes de generar el documento final','REQUIRED_TEMPLATE_FIELDS',{campos:pendientes});
+ if(mimeType==='application/vnd.openxmlformats-officedocument.wordprocessingml.document'){
+  return generarDocxConCampos(source,fields,normalizados);
+ }
+ if(mimeType==='application/pdf')return generarPdfConCampos(source,fields,normalizados);
+ if(mimeType.startsWith('image/'))return generarPdfDesdeImagen(source,fields,normalizados);
+ throw new HttpError(415,'El formato de plantilla no admite exportación con conservación del original','UNSUPPORTED_TEMPLATE_FORMAT');
+}
 function asegurarMarcadorContenido(zip){
  const archivo=zip.file('word/document.xml');
  if(!archivo)throw new HttpError(422,'La plantilla DOCX no contiene un documento principal válido','INVALID_DOCX_TEMPLATE');
  const xml=archivo.asText();
- if(xml.includes('{contenido}'))return;
+ const parrafos=[...xml.matchAll(/<w:p(?=[\s>])[^>]*>[\s\S]*?<\/w:p>/g)];
+ const tieneMarcador=parrafos.some(([parrafo])=>{
+  const texto=[...parrafo.matchAll(/<w:t(?=[\s>])[^>]*>([\s\S]*?)<\/w:t>/g)]
+   .map(([,fragmento])=>fragmento).join('');
+  return texto.includes('{contenido}');
+ });
+ if(tieneMarcador)return;
  const bodyEnd=xml.lastIndexOf('</w:body>');
  if(bodyEnd<0)throw new HttpError(422,'La plantilla DOCX no contiene un cuerpo válido','INVALID_DOCX_TEMPLATE');
  const sections=[...xml.matchAll(/<w:sectPr(?=[\s/>])/g)];
@@ -94,4 +278,8 @@ async function convertir(titulo,texto,formato,opciones={}){
  }
  throw new HttpError(400,'Formato permitido: pdf o docx','INVALID_FORMAT');
 }
-module.exports={convertir,generarDesdePlantillaDocx};
+module.exports={
+ convertir,
+ generarDesdePlantillaDocx,
+ renderizarPlantillaOriginal,
+};

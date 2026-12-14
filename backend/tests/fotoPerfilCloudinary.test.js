@@ -8,7 +8,9 @@ const cloudinaryPath=require.resolve('../config/cloudinary');
 const usuarioRepositoryPath=require.resolve('../repository/UsuarioRepository');
 const almacenamientoPath=require.resolve('../service/AlmacenamientoService');
 const cloudNameOriginal=env.cloudinaryCloudName;
+const storageDriverOriginal=env.storageDriver;
 env.cloudinaryCloudName='prueba';
+env.storageDriver='cloudinary';
 const cloudinary={
  uploader:{
   upload_stream(opciones,callback){
@@ -48,6 +50,7 @@ test('guarda y devuelve la URL segura de Cloudinary como foto de perfil',async t
  repoState.foto=null;
  t.after(()=>{
   env.cloudinaryCloudName=cloudNameOriginal;
+  env.storageDriver=storageDriverOriginal;
   delete require.cache[cloudinaryPath];
   delete require.cache[usuarioRepositoryPath];
   delete require.cache[almacenamientoPath];

@@ -1,10 +1,10 @@
-FROM node:20-alpine AS dependencies
+FROM node:24-alpine AS dependencies
 
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev && npm cache clean --force
 
-FROM node:20-alpine AS runtime
+FROM node:24-alpine AS runtime
 
 ENV NODE_ENV=production
 WORKDIR /app
@@ -22,5 +22,5 @@ COPY --chown=node:node utils ./utils
 RUN mkdir -p /app/data && chown node:node /app/data
 
 USER node
-EXPOSE 3002
+EXPOSE 3000
 CMD ["node", "server.js"]

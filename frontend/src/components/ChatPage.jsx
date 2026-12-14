@@ -1,11 +1,12 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {Mic,Send,Sparkles} from '../lib/icons.jsx';
 import {api} from '../lib/api.js';
+import {formatAiQuota,formatAiQuotaError} from '../lib/aiQuota.js';
 import {Skeleton} from './UI.jsx';
 
 const bienvenida={
  role:'assistant',
- content:'¡Hola! Soy Gemini, tu asistente para documentos. Puedes preguntarme algo o decirme qué documento necesitas; si hay una plantilla disponible, crearé un borrador y lo abriré para que lo completes.'
+ content:'¡Hola! Soy tu asistente para documentos. Puedes preguntarme algo o decirme qué documento necesitas; si hay una plantilla disponible, crearé un borrador y lo abriré para que lo completes.'
 };
 
 export default function ChatPage({navigate,notify,refresh}){
@@ -29,7 +30,7 @@ export default function ChatPage({navigate,notify,refresh}){
   setBusy(true);
   try{
    const result=await api.chat({mensaje,historial});
-   setMessages(current=>[...current,{role:'assistant',content:result.respuesta}]);
+   setMessages(current=>[...current,{role:'assistant',content:[result.respuesta,formatAiQuota(result.quota)].filter(Boolean).join('\n\n')}]);
    if(result.plantilla){
     notify(`Encontré la plantilla “${result.plantilla.nombre}”. Creando tu borrador...`,'info');
     const documento=await api.newDoc({
@@ -40,9 +41,10 @@ export default function ChatPage({navigate,notify,refresh}){
     notify('Borrador creado. Completa los datos de la plantilla.');
     navigate('editor',documento.id_documento);
    }
+   if(result.usageLogged===false)notify('La respuesta se generó, pero no se pudo registrar el consumo de tokens. Revisa la configuración de MySQL.','error');
   }catch(error){
    setMessages(current=>[...current,{role:'assistant',content:'No pude completar esa solicitud. Puedes intentarlo de nuevo o revisar la configuración del servicio.'}]);
-   notify(error.message,'error');
+   notify(formatAiQuotaError(error),'error');
   }finally{
    setBusy(false);
   }
@@ -100,16 +102,16 @@ export default function ChatPage({navigate,notify,refresh}){
  }
 
  return <section className="chat-page">
-  <div className="page-heading"><div><h1 className="page-title">Chat con Gemini</h1><p className="page-subtitle">Conversa, dicta instrucciones y encuentra la plantilla adecuada sin buscarla manualmente.</p></div><span className="tag tag-neutral"><Sparkles size={14}/> Asistente de documentos</span></div>
+  <div className="page-heading"><div><h1 className="page-title">Chat con tu asistente</h1><p className="page-subtitle">Conversa, dicta instrucciones y encuentra la plantilla adecuada sin buscarla manualmente.</p></div><span className="tag tag-neutral"><Sparkles size={14}/> Asistente de documentos</span></div>
   <div className="card" style={{maxWidth:940,margin:'0 auto',overflow:'hidden'}}>
-   <div ref={listRef} role="log" aria-live="polite" aria-label="Conversación con Gemini" aria-busy={busy} style={{height:'min(58vh,620px)',minHeight:300,overflowY:'auto',padding:22,display:'flex',flexDirection:'column',gap:16}}>
+   <div ref={listRef} role="log" aria-live="polite" aria-label="Conversación con el asistente" aria-busy={busy} style={{height:'min(58vh,620px)',minHeight:300,overflowY:'auto',padding:22,display:'flex',flexDirection:'column',gap:16}}>
     {messages.map((message,index)=><div key={`${index}-${message.role}`} style={{display:'flex',justifyContent:message.role==='user'?'flex-end':'flex-start'}}>
      <article style={{maxWidth:'82%',padding:'13px 16px',borderRadius:16,background:message.role==='user'?'#191919':'var(--canvas)',color:message.role==='user'?'#fff':'var(--ink)',border:message.role==='user'?'1px solid #191919':'1px solid var(--line)',whiteSpace:'pre-wrap',lineHeight:1.55,fontSize:14}}>
-      <strong style={{display:'block',fontSize:11,opacity:.75,marginBottom:5}}>{message.role==='user'?'Tú':'Gemini'}</strong>
+      <strong style={{display:'block',fontSize:11,opacity:.75,marginBottom:5}}>{message.role==='user'?'Tú':'Asistente'}</strong>
       {message.content}
      </article>
     </div>)}
-    {busy&&<div className="chat-loading-bubble" role="status" aria-busy="true"><div className="generation-loading-heading"><span className="spinner" aria-hidden="true"/> Gemini está preparando una respuesta</div><Skeleton style={{width:'92%'}}/><Skeleton style={{width:'78%'}}/><Skeleton style={{width:'55%'}}/></div>}
+    {busy&&<div className="chat-loading-bubble" role="status" aria-busy="true"><div className="generation-loading-heading"><span className="spinner" aria-hidden="true"/> El asistente está preparando una respuesta</div><Skeleton style={{width:'92%'}}/><Skeleton style={{width:'78%'}}/><Skeleton style={{width:'55%'}}/></div>}
    </div>
    <form onSubmit={sendMessage} style={{padding:16,borderTop:'1px solid var(--line)',background:'var(--surface,#fff)'}}>
     {listening&&<p className="hint" role="status" style={{margin:'0 0 9px'}}>Escuchando... {interim}</p>}

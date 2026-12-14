@@ -7,9 +7,9 @@
     "node": ">=24 <25"
   },
   "scripts": {
-    "dev": "astro dev --host 0.0.0.0",
+    "dev": "astro dev --host 0.0.0.0 --port 3002",
     "build": "astro build",
-    "preview": "astro preview --host 0.0.0.0",
+    "preview": "astro preview --host 0.0.0.0 --port 3002",
     "check": "astro check",
     "check:static": "node scripts/verificar.mjs"
   },
@@ -24,6 +24,8 @@
     "@tiptap/react": "^3.0.0",
     "@tiptap/starter-kit": "^3.0.0",
     "astro": "^6.0.0",
+    "docx-preview": "^0.4.1",
+    "pdfjs-dist": "^6.5.438",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "tailwindcss": "^4.0.0"

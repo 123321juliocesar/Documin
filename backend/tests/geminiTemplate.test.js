@@ -13,10 +13,10 @@ function mockModule(filename,exports){
 }
 
 test('rechaza la generación cuando la plantilla guardada no tiene contenido',async()=>{
- const Gemini=require('../service/GeminiService');
+ const AI=require('../service/AIService');
 
  await assert.rejects(
-  Gemini.generarDocumento({nombre:'Plantilla vacía'},{plantillaSnapshot:{id_plantilla:1,estructura:{campos:[],contenido_base:'',instrucciones_ia:''}}}),
+  AI.generarDocumento({nombre:'Plantilla vacía'},{plantillaSnapshot:{id_plantilla:1,estructura:{campos:[],contenido_base:'',instrucciones_ia:''}}}),
   error=>error.code==='INVALID_TEMPLATE_CONTENT'
  );
 });
@@ -27,16 +27,16 @@ test('no omite en silencio el archivo original cuando no se recupera',async t=>{
   async listarDocumento(){return [];}
  });
  mockModule(storagePath,{async leerReferencia(){return null;}});
- delete require.cache[require.resolve('../service/GeminiService')];
- const Gemini=require('../service/GeminiService');
+ delete require.cache[require.resolve('../service/AIService')];
+ const AI=require('../service/AIService');
  t.after(()=>{
   delete require.cache[archivosPath];
   delete require.cache[storagePath];
-  delete require.cache[require.resolve('../service/GeminiService')];
+  delete require.cache[require.resolve('../service/AIService')];
  });
 
  await assert.rejects(
-  Gemini.generarDocumento(
+  AI.generarDocumento(
    {id_documento:1,nombre:'Contrato'},
    {plantillaSnapshot:{id_plantilla:2,estructura:{campos:[],contenido_base:'Texto de plantilla válido',instrucciones_ia:'No inventes datos.'}},formData:{}}
   ),

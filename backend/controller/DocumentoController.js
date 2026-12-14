@@ -12,7 +12,15 @@ const eliminarArchivado=async(req,res)=>{await Service.eliminarArchivado(req.par
 const versiones=async(req,res)=>res.json(await Service.listarVersiones(req.params.id,req.usuario));
 const version=async(req,res)=>res.json(await Service.obtenerVersion(req.params.id,req.params.numero,req.usuario));
 const restaurarVersion=async(req,res)=>res.json(await Service.restaurarVersion(req.params.id,req.params.numero,req.usuario));
-const generarIA=async(req,res)=>res.json(await Service.generarConIA(req.params.id,req.usuario));
+const generarIA=async(req,res)=>res.json(await Service.generarConIA(req.params.id,req.usuario,{
+ ...req.body,
+ requestId:req.get('Idempotency-Key'),
+}));
+const conversar=async(req,res)=>res.json(await Service.conversar(req.params.id,req.usuario,{
+ ...req.body,
+ requestId:req.get('Idempotency-Key'),
+}));
+const deshacerConversacion=async(req,res)=>res.json(await Service.deshacerConversacion(req.params.id,req.usuario));
 const exportar=async(req,res)=>{
  const {bytes,tipoMime,extension}=await Service.exportar(req.params.id,req.query.formato||'pdf',req.query.version,req.usuario);
  const doc=await Service.verificarPropiedad(req.params.id,req.usuario);
@@ -21,4 +29,12 @@ const exportar=async(req,res)=>{
  res.set('Cache-Control','private, no-store');
  res.send(bytes);
 };
-module.exports={listar,crear,detalle,editar,autoguardar,guardar,archivar,desarchivar,eliminarArchivado,versiones,version,restaurarVersion,generarIA,exportar};
+const previsualizar=async(req,res)=>{
+ const {bytes,tipoMime,extension}=await Service.previsualizar(req.params.id,req.query.formato||'pdf',req.usuario);
+ const doc=await Service.verificarPropiedad(req.params.id,req.usuario);
+ res.set('Content-Type',tipoMime);
+ res.set('Content-Disposition',contentDisposition(`${doc.nombre||'documento'}.${extension}`).replace(/^attachment/i,'inline'));
+ res.set('Cache-Control','private, no-store');
+ res.send(bytes);
+};
+module.exports={listar,crear,detalle,editar,autoguardar,guardar,archivar,desarchivar,eliminarArchivado,versiones,version,restaurarVersion,generarIA,conversar,deshacerConversacion,exportar,previsualizar};

@@ -25,6 +25,19 @@ test('genera DOCX desde la plantilla preservando el contenido y formato existent
  assert.match(xml,/<w:b(?:\s|\/)/);
 });
 
+test('no duplica el contenido cuando Word divide el marcador entre fragmentos de formato',async()=>{
+ const plantilla=await Packer.toBuffer(new Document({sections:[{children:[
+  new Paragraph({text:'Encabezado original'}),
+  new Paragraph({children:[new TextRun('{con'),new TextRun({text:'tenido}',bold:true})]}),
+ ]}]}));
+ const resultado=await Exportacion.convertir('Contrato','Texto generado una sola vez.','docx',{plantillaDocx:plantilla});
+ const extraido=await mammoth.extractRawText({buffer:resultado.bytes});
+
+ assert.match(extraido.value,/Encabezado original/);
+ assert.equal(extraido.value.split('Texto generado una sola vez.').length-1,1);
+ assert.equal(extraido.value.includes('{contenido}'),false);
+});
+
 test('inserta el texto al final si el DOCX no incluye el marcador de contenido',async()=>{
  const plantilla=await Packer.toBuffer(new Document({sections:[{children:[new Paragraph({text:'Plantilla sin marcador'})]}]}));
  const resultado=await Exportacion.convertir('Contrato','Texto que se debe insertar','docx',{plantillaDocx:plantilla});

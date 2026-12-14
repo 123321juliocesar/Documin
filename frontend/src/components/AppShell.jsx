@@ -13,7 +13,7 @@ const SettingsPage=lazy(()=>import('./SettingsPage.jsx'));
 const SoundSettings=lazy(()=>import('./SoundSettings.jsx'));
 import ScrollRail from './ScrollRail.jsx';
 
-const views={inicio:'Panel principal',chat:'Chat Gemini',plantillas:'Plantillas',documentos:'Documentos',borradores:'Borradores',archivados:'Archivados',editor:'Editor de documentos',configuracion:'Configuración',sonidos:'Sonidos de estado',administracion:'Administración',ayuda:'Centro de ayuda'};
+const views={inicio:'Panel principal',chat:'Chat con IA',plantillas:'Plantillas',documentos:'Documentos',borradores:'Borradores',archivados:'Archivados',editor:'Editor de documentos',configuracion:'Configuración',sonidos:'Sonidos de estado',administracion:'Administración',ayuda:'Centro de ayuda'};
 function currentRoute(){const q=new URLSearchParams(location.search);return {view:views[q.get('vista')]?q.get('vista'):'inicio',id:q.get('id')};}
 export default function AppShell(){
   const [route,setRoute]=useState({view:'inicio',id:null});const [session,setSession]=useState(null); const [profile,setProfile]=useState(null);
@@ -47,7 +47,7 @@ export default function AppShell(){
   useEffect(()=>{if(!ready)return;let active=true;api.docs().then(docs=>{if(active)setCounts({docs:docs.length,drafts:docs.filter(d=>d.estado==='borrador'||d.tiene_cambios_pendientes).length});}).catch(error=>{if(active)notify(error.message,'error');});return()=>{active=false;};},[reload,ready,notify]);
   async function logout(){if(window.__documentaAntesSalir){const ok=await window.__documentaAntesSalir();if(!ok)return;}clearSession();location.assign('/');}
   const user=profile||session?.usuario;const admin=isAdmin(user);
-  const mainMenu=[{key:'inicio',icon:LayoutDashboard,name:'Panel principal'},{key:'chat',icon:Sparkles,name:'Chat Gemini'},{key:'plantillas',icon:Library,name:'Plantillas'},{key:'documentos',icon:FolderOpen,name:'Documentos'},{key:'borradores',icon:FileClock,name:'Borradores',count:counts.drafts},{key:'archivados',icon:Archive,name:'Archivados'},{key:'sonidos',icon:Bell,name:'Sonidos de estado'}];
+  const mainMenu=[{key:'inicio',icon:LayoutDashboard,name:'Panel principal'},{key:'chat',icon:Sparkles,name:'Chat con IA'},{key:'plantillas',icon:Library,name:'Plantillas'},{key:'documentos',icon:FolderOpen,name:'Documentos'},{key:'borradores',icon:FileClock,name:'Borradores',count:counts.drafts},{key:'archivados',icon:Archive,name:'Archivados'},{key:'sonidos',icon:Bell,name:'Sonidos de estado'}];
   if(!ready)return <WorkspaceSkeleton/>;
   return <div className="app-layout">
     {mobileOpen&&<button className="sidebar-backdrop" aria-label="Cerrar menú de navegación" onClick={()=>setMobileOpen(false)}/>}
@@ -81,6 +81,6 @@ function HelpPage({navigate}){return <><div className="page-heading"><div><h1 cl
 ['¿Cómo comienzo un documento?','Ingresa a Plantillas, elige una categoría y pulsa Usar plantilla. El formulario se adaptará a los campos de esa plantilla.'],
 ['¿Se guarda automáticamente?','Sí, cuando cambias los campos o el texto, el editor envía el borrador al servidor tras una breve pausa. Espera a ver “Guardado automático” antes de cerrar.'],
 ['¿Cómo edito un documento guardado?','Abre Documentos y pulsa Editar. Tus cambios quedarán en borrador hasta que confirmes con Guardar versión.'],
-['¿Qué hago si Gemini no responde?','Verifica que el backend tenga GEMINI_API_KEY, completa los campos obligatorios e intenta de nuevo. Puedes editar sin utilizar la IA.'],
+['¿Qué hago si el proveedor de IA no responde?','Verifica la clave del proveedor seleccionado, completa los campos obligatorios e intenta de nuevo. También puedes editar sin utilizar la IA.'],
 ['¿Cómo descargo Word o PDF?','Abre un documento, guarda la versión actual y selecciona PDF o Word en el menú de descargas.'],
 ['¿Cómo recupero mi contraseña?','En Iniciar sesión selecciona “¿Olvidaste tu contraseña?” y utiliza tu correo registrado o alternativo verificado.']].map(([q,a])=><details key={q} className="card" style={{padding:'18px 22px'}}><summary style={{fontWeight:800,cursor:'pointer',fontSize:14}}>{q}</summary><p className="muted" style={{fontSize:13,marginTop:12,marginBottom:0}}>{a}</p></details>)}<button className="btn btn-brand" style={{alignSelf:'start'}} onClick={()=>navigate('plantillas')}>Explorar plantillas <ChevronRight size={15}/></button></div></>}

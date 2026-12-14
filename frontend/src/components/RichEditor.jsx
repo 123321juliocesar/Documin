@@ -13,6 +13,7 @@ export default function RichEditor({value='',onChange,readOnly=false}){
     onUpdate:({editor})=>onChange?.(editor.getHTML())
   });
   useEffect(()=>{if(editor){const html=safeText(value);if(editor.getHTML()!==html){editor.commands.setContent(html,{emitUpdate:false});}}},[editor,value]);
+  useEffect(()=>{editor?.setEditable(!readOnly);},[editor,readOnly]);
   if(!editor)return <div className="card" style={{padding:30}}>Preparando editor...</div>;
   const tool=(label,icon,active,run,disabled=false)=>{const Icon=icon;return <button type="button" title={label} aria-label={label} aria-pressed={!!active} disabled={disabled||readOnly} className="icon-button" onClick={run}><Icon size={16}/></button>};
   return <><div className="editor-toolbar" role="toolbar" aria-label="Herramientas de formato">

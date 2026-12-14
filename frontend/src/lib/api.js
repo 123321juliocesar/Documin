@@ -3,6 +3,10 @@ export const API_BASE_URL = (import.meta.env.PUBLIC_API_URL || (import.meta.env.
 const BASE = API_BASE_URL;
 const KEY = 'documenta_session';
 const inFlightReads = new Map();
+const aiRequestHeaders = () => ({
+  'Idempotency-Key': globalThis.crypto?.randomUUID?.()
+    || `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+});
 export const getSession = () => {
   if (typeof window === 'undefined') return null;
   try { return JSON.parse(sessionStorage.getItem(KEY) || localStorage.getItem(KEY) || 'null'); }
@@ -55,6 +59,18 @@ export async function download(path, filename) {
   a.href=url; a.download=filename; document.body.appendChild(a);a.click();a.remove();
   setTimeout(()=>URL.revokeObjectURL(url),1200);
 }
+export async function fetchBlob(path, signal) {
+  const token=getSession()?.token;
+  if(!token) throw new ApiError('Inicia sesión para continuar',401,'UNAUTHORIZED');
+  let response;
+  try { response=await fetch(BASE+path,{headers:{Authorization:`Bearer ${token}`},signal,cache:'no-store'}); }
+  catch(error) { if(error.name==='AbortError') throw error; throw new ApiError('No se pudo contactar con el servidor. Verifica tu conexión e inténtalo de nuevo.',0,'NETWORK'); }
+  if(!response.ok) {
+    const body=await response.json().catch(()=>({}));
+    throw new ApiError(body.error||'No se pudo generar la vista previa',response.status,body.code,body.detalles||body.details);
+  }
+  return response.blob();
+}
 export const api = {
   register: (v) => request('/auth/registro',{method:'POST',body:v,auth:false}),
   login: (v) => request('/auth/login',{method:'POST',body:v,auth:false}),
@@ -75,17 +91,20 @@ export const api = {
   templates: (qs='',signal) => request(`/plantillas${qs}`,{auth:!!getSession()?.token,signal}),
   template: (id,signal) => request(`/plantillas/${id}`,{auth:!!getSession()?.token,signal}),
   newTemplate: (body) => request('/plantillas',{method:'POST',body}),
+  analyzeTemplate: (body) => request('/plantillas/analizar',{method:'POST',body,headers:aiRequestHeaders()}),
   editTemplate: (id,body) => request(`/plantillas/${id}`,{method:'PATCH',body}),
   deactivateTemplate: (id) => request(`/plantillas/${id}`,{method:'DELETE'}),
   docs: (estado,signal) => request(`/documentos${estado?`?estado=${encodeURIComponent(estado)}`:''}`,{signal}),
   doc: (id,signal) => request(`/documentos/${id}`,{signal}),
+  aiProviders: (signal) => request('/ai/providers',{signal}),
   newDoc: (body) => request('/documentos',{method:'POST',body}),
   editDoc: (id,body) => request(`/documentos/${id}`,{method:'PATCH',body}),
   autosave: (id,body) => request(`/documentos/${id}/autoguardado`,{method:'PUT',body}),
   save: (id) => request(`/documentos/${id}/guardar`,{method:'POST'}),
-  generate: (id, signal) => request(`/documentos/${id}/generar-ia`,{method:'POST',signal}),
-  chat: (body) => request('/chat',{method:'POST',body}),
-  chat: (body) => request('/chat',{method:'POST',body}),
+  generate: (id, body, signal) => request(`/documentos/${id}/generar-ia`,{method:'POST',body,signal,headers:aiRequestHeaders()}),
+  converseDocument: (id, body, signal) => request(`/documentos/${id}/conversacion`,{method:'POST',body,signal,headers:aiRequestHeaders()}),
+  undoDocumentConversation: (id) => request(`/documentos/${id}/deshacer`,{method:'POST',body:{}}),
+  chat: (body) => request('/chat',{method:'POST',body,headers:aiRequestHeaders()}),
   archive: (id) => request(`/documentos/${id}`,{method:'DELETE'}),
   unarchive: (id) => request(`/documentos/${id}/desarchivar`,{method:'POST'}),
   deleteArchivedDoc: (id) => request(`/documentos/${id}/permanente`,{method:'DELETE'}),
@@ -93,9 +112,11 @@ export const api = {
   getVersion: (id,n) => request(`/documentos/${id}/versiones/${n}`),
   restore: (id,n) => request(`/documentos/${id}/versiones/${n}/restaurar`,{method:'POST'}),
   files: (params,signal) => request('/archivos?'+new URLSearchParams(params),{signal}),
+  templateFile: (id,signal) => fetchBlob(`/archivos/${id}/descargar`,signal),
   uploadDocFile: (id,form) => request(`/archivos/documento/${id}`,{method:'POST',body:form}),
   uploadTemplateFile: (id,form) => request(`/archivos/plantilla/${id}`,{method:'POST',body:form}),
   deleteFile: (id) => request(`/archivos/${id}`,{method:'DELETE'}),
   downloadDoc: (id,fmt,version,name) => download(`/documentos/${id}/exportar?formato=${fmt}${version?'&version='+version:''}`,`${name || 'documento'}.${fmt}`),
+  previewDoc: (id,fmt,signal) => fetchBlob(`/documentos/${id}/preview?formato=${encodeURIComponent(fmt)}`,signal),
   downloadFile: (id,name) => download(`/archivos/${id}/descargar`,name || 'referencia'),
 };

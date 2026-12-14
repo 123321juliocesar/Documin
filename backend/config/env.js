@@ -3,11 +3,59 @@ const path = require('node:path');
 
 dotenv.config({ path: path.resolve(__dirname, '../../.env') });
 
+function quotaLimit(name, fallback) {
+  const raw = process.env[name];
+  if (raw === undefined || raw.trim() === '') return fallback;
+  const value = Number(raw);
+  if (!Number.isSafeInteger(value) || value < 1) {
+    throw new Error(`${name} debe ser un entero mayor que cero`);
+  }
+  return value;
+}
+
+function aiQuotaLimits() {
+  const limits = {};
+  const operations = ['template_analysis', 'generation', 'conversation'];
+  for (const [role, roleName] of [['user', 'USER'], ['admin', 'ADMIN']]) {
+    const defaults = {
+      hourly: quotaLimit(`AI_QUOTA_${roleName}_HOURLY`, role === 'admin' ? 100 : 20),
+      daily: quotaLimit(`AI_QUOTA_${roleName}_DAILY`, role === 'admin' ? 500 : 100),
+    };
+    limits[role] = {};
+    for (const [provider, providerName] of [['gemini', 'GEMINI'], ['openai', 'OPENAI']]) {
+      const providerLimits = {
+        hourly: quotaLimit(`AI_QUOTA_${roleName}_${providerName}_HOURLY`, defaults.hourly),
+        daily: quotaLimit(`AI_QUOTA_${roleName}_${providerName}_DAILY`, defaults.daily),
+      };
+      const operationLimits = {};
+      for (const operation of operations) {
+        const operationName = operation.toUpperCase();
+        operationLimits[operation] = {
+          hourly: quotaLimit(
+            `AI_QUOTA_${roleName}_${providerName}_${operationName}_HOURLY`,
+            providerLimits.hourly,
+          ),
+          daily: quotaLimit(
+            `AI_QUOTA_${roleName}_${providerName}_${operationName}_DAILY`,
+            providerLimits.daily,
+          ),
+        };
+      }
+      limits[role][provider] = {
+        hourly: providerLimits.hourly,
+        daily: providerLimits.daily,
+        operations: operationLimits,
+      };
+    }
+  }
+  return limits;
+}
+
 const env = {
   nodeEnv: process.env.NODE_ENV || 'development',
   port: Number(process.env.PORT || 3000),
-  corsOrigins: (process.env.CORS_ORIGIN || 'http://localhost:4321').split(',').map(s => s.trim()),
-  frontendUrl: (process.env.FRONTEND_URL || 'http://localhost:4321').replace(/\/$/, ''),
+  corsOrigins: (process.env.CORS_ORIGIN || 'http://localhost:3002').split(',').map(s => s.trim()),
+  frontendUrl: (process.env.FRONTEND_URL || 'http://localhost:3002').replace(/\/$/, ''),
   jwtSecret: process.env.JWT_SECRET || '',
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || '1h',
   db: {
@@ -27,6 +75,10 @@ const env = {
   cloudinaryApiSecret: process.env.CLOUDINARY_API_SECRET || '',
   geminiKey: process.env.GEMINI_API_KEY || '',
   geminiModel: process.env.GEMINI_MODEL || 'gemini-3-flash-preview',
+  openaiKey: process.env.OPENAI_API_KEY || '',
+  openaiModel: process.env.OPENAI_MODEL || 'gpt-4.1-mini',
+  aiDefaultProvider: (process.env.AI_DEFAULT_PROVIDER || 'gemini').trim().toLowerCase(),
+  aiQuotaLimits: aiQuotaLimits(),
   smtp: {
     host: process.env.SMTP_HOST || '',
     port: Number(process.env.SMTP_PORT || 587),
@@ -40,6 +92,7 @@ const env = {
 
 function validateEnv() {
   if (env.jwtSecret.length < 32 || env.jwtSecret.startsWith('CAMBIAR_')) throw new Error('Configura JWT_SECRET con al menos 32 caracteres en las variables de entorno');
+  if (!['gemini', 'openai'].includes(env.aiDefaultProvider)) throw new Error('AI_DEFAULT_PROVIDER debe ser gemini u openai');
   if (!['local', 'netlify', 'cloudinary'].includes(env.storageDriver)) throw new Error('STORAGE_DRIVER inválido');
   if (env.storageDriver === 'netlify' && (!env.netlifySiteId || !env.netlifyToken)) {
     throw new Error('STORAGE_DRIVER=netlify requiere NETLIFY_SITE_ID y NETLIFY_API_TOKEN');

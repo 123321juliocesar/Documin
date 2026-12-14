@@ -1,6 +1,6 @@
 # DocumentaAI
 
-Aplicacion con frontend Astro/React, API Express y MySQL externo. Gemini y las credenciales de almacenamiento se usan exclusivamente desde el backend.
+Aplicacion con frontend Astro/React, API Express y MySQL externo. Gemini, OpenAI y las credenciales de almacenamiento se usan exclusivamente desde el backend.
 
 ## Despliegue en Dokploy
 
@@ -9,7 +9,7 @@ El `docker-compose.yml` despliega solo frontend y backend. MySQL debe estar desp
 1. Crea una aplicacion **Docker Compose** en Dokploy para este repositorio y usa la raiz del repositorio como directorio Compose.
 2. En **Environment**, configura las variables listadas en `.env.example` con los valores reales. El Compose no usa `env_file` ni requiere que exista `backend/.env`; las variables del panel se inyectan al backend al crear el contenedor.
 3. Conecta MySQL a la red Docker externa `dokploy-network` y usa `DB_HOST=dump-dump-lgz0gc` (o el alias DNS real del contenedor visible en esa red). Si Dokploy usa otro nombre de red, establece `DOKPLOY_NETWORK_NAME` con ese nombre. No uses `localhost` ni `127.0.0.1` para una base en otro contenedor.
-4. En Dokploy > Domains, asigna `dump.innovationunamba.tech` al servicio `frontend`, puerto de contenedor `80`, y `dumpbackend.innovationunamba.tech` al servicio `backend`, puerto `3002`. Habilita HTTPS y confirma que ambos dominios apunten al servidor Dokploy.
+4. En Dokploy > Domains, asigna `dump.innovationunamba.tech` al servicio `frontend`, puerto de contenedor `3002`, y `dumpbackend.innovationunamba.tech` al servicio `backend`, puerto `3000`. Habilita HTTPS y confirma que ambos dominios apunten al servidor Dokploy.
 5. Configura `PUBLIC_SITE_URL`, `FRONTEND_URL` y `CORS_ORIGIN` con `https://dump.innovationunamba.tech`, y `PUBLIC_API_URL` con `https://dumpbackend.innovationunamba.tech/api`.
 6. Despliega y comprueba `https://dump.innovationunamba.tech/health` y `https://dumpbackend.innovationunamba.tech/health`.
 
@@ -20,12 +20,14 @@ El `docker-compose.yml` despliega solo frontend y backend. MySQL debe estar desp
 - **MySQL:** `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME` y opcionalmente `DB_CONNECTION_LIMIT`. La aplicacion y su esquema deben existir antes de arrancar la API.
 - **JWT:** `JWT_SECRET` debe ser aleatorio y tener al menos 32 caracteres. Genera uno con `openssl rand -base64 48`; no lo guardes en Git ni uses una clave de ejemplo.
 - **Archivos:** `STORAGE_DRIVER=cloudinary` requiere `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY` y `CLOUDINARY_API_SECRET`. No uses almacenamiento local en contenedores efimeros. Netlify Blobs solo es una alternativa si sus credenciales estan configuradas.
-- **IA:** configura `GEMINI_API_KEY` para habilitar la generacion.
+- **IA:** `AI_DEFAULT_PROVIDER` acepta `gemini` u `openai` y usa `gemini` por defecto. Configura `GEMINI_API_KEY`/`GEMINI_MODEL` y/o `OPENAI_API_KEY`/`OPENAI_MODEL`; las claves solo deben existir en el entorno del backend. Cada solicitud usa un solo proveedor, sin reintentos alternativos que puedan duplicar cargos.
+- **Consumo y límites internos de IA:** aplica, en orden, `backend/database/migrations/20261211_ai_usage.sql` y `backend/database/migrations/20261211_ai_request_quotas.sql` a MySQL antes del despliegue. Los límites horarios/diarios son configurables por rol, proveedor y operación; son independientes de las cuotas reales de OpenAI y Gemini.
+- **Plantillas estructuradas:** aplica una vez `backend/database/migrations/20261211_template_structured_fields.sql` a MySQL después de respaldar la base. El administrador carga DOCX, PDF o imagen, analiza y confirma los campos detectados antes de publicar. Los usuarios completan/revisan los valores; la IA solo propone valores de campos autorizados y los campos obligatorios pendientes impiden previsualizar o exportar.
 - **Correo:** configura `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD` y `MAIL_FROM` para recuperar y verificar cuentas.
 - **Origen web:** `PUBLIC_SITE_URL`, `FRONTEND_URL` y `CORS_ORIGIN` deben coincidir con el dominio HTTPS del frontend. Si se aceptan varios origenes, separalos con comas en `CORS_ORIGIN`.
 - **Red:** `DOKPLOY_NETWORK_NAME` identifica una red Docker externa existente y compartida con MySQL; por defecto es `dokploy-network`. Confirma en Dokploy que la base de datos está conectada a esa red.
 
-`PUBLIC_API_URL` es una variable pública de compilación del frontend; reconstruye la imagen después de cambiarla. El navegador usa el dominio API dedicado. Nginx conserva `/api` como proxy y responde `/health` localmente para comprobar el frontend; el backend tiene su propio healthcheck.
+`PUBLIC_API_URL` es una variable pública de compilación del frontend; reconstruye la imagen después de cambiarla. Nginx escucha en `3002`, conserva `/api` como proxy y responde `/health` localmente para comprobar el frontend. El backend escucha en `3000` y tiene su propio healthcheck.
 
 El Compose no expone puertos del host. Dokploy publica frontend y backend mediante su proxy HTTPS; MySQL permanece accesible solo por la red privada compartida. No abras el puerto MySQL publicamente.
 
@@ -33,9 +35,15 @@ El Compose no expone puertos del host. Dokploy publica frontend y backend median
 
 El backend de DocumentaAI y MySQL deben compartir una red Docker externa. Configura `DOKPLOY_NETWORK_NAME` con esa red si no se llama `dokploy-network`, conecta MySQL a ella y usa como `DB_HOST` el nombre de servicio o alias de red de MySQL. Confirma el nombre DNS visible en Dokploy antes de desplegar.
 
+### Plantillas documentales inteligentes
+
+Las migraciones de consumo de IA y de campos estructurados son aditivas y no eliminan datos. En local y producción, aplícalas manualmente una sola vez a la misma base MySQL usada por el backend, antes de publicar el código que las requiere. El archivo original permanece en Cloudinary; DOCX se completa sobre una copia independiente y PDF/imagen se exporta como PDF. Los cambios de campos pasan por revisión del administrador y los valores generados se pueden corregir antes de abrir la vista previa o guardar la versión final.
+
+Para una instalación nueva, crea y selecciona una base vacía con el nombre configurado en `DB_NAME` y ejecuta `backend/database/schema.sql`. Este esquema ya incluye las tablas de IA, cuotas y campos estructurados: las migraciones mencionadas arriba son solo para instalaciones anteriores y no se deben volver a ejecutar sobre este esquema.
+
 ## Desarrollo local
 
-Requiere Docker Compose V2, o Node.js `20.16+` para backend y Node.js 24 para frontend.
+Requiere Docker Compose V2, o Node.js 24 para backend y frontend.
 
 ```powershell
 cd backend
@@ -51,7 +59,11 @@ npm ci
 npm run dev
 ```
 
-Para desarrollo local, usa el `.env` de la raiz para ambos proyectos. Configura `DB_HOST=127.0.0.1`, `STORAGE_DRIVER=local`, `CORS_ORIGIN=http://localhost:3002`, `FRONTEND_URL=http://localhost:3002`, `PUBLIC_API_URL=http://localhost:3000/api` y `PUBLIC_SITE_URL=http://localhost:3002`. El backend y Astro leen ese mismo archivo; `FRONTEND_PORT` controla el puerto local del frontend. No uses el URL de API local en el despliegue de Dokploy.
+Para desarrollo local, usa el `.env` de la raiz para ambos proyectos. Configura `DB_HOST=127.0.0.1`, `STORAGE_DRIVER=local`, `CORS_ORIGIN=http://localhost:3002`, `FRONTEND_URL=http://localhost:3002`, `PUBLIC_API_URL=http://localhost:3000/api` y `PUBLIC_SITE_URL=http://localhost:3002`. El backend y Astro leen ese mismo archivo. Astro sirve el frontend en el puerto `3002` y Express en `3000`.
+
+### Railway
+
+Despliega `backend` y `frontend` como servicios separados desde sus respectivos Dockerfiles. Define las variables del backend en Railway (incluidas las variables de IA; nunca las expongas al frontend) y ejecuta la migración de consumo de IA indicada arriba. El frontend usa `API_UPSTREAM=documin.railway.internal:3000` por defecto para enviar `/api` al backend privado. Publica el frontend en el puerto `3002` y el backend en `3000`; conserva esos puertos al configurar los health checks y dominios.
 
 ## Validacion
 

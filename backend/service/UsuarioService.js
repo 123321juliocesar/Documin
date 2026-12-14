@@ -4,7 +4,7 @@ const Usuarios=require('../repository/UsuarioRepository');
 const Archivos=require('./AlmacenamientoService');
 const cloudinary=require('../config/cloudinary');
 const {env}=require('../config/env');
-const {usuarioPublico,assertId}=require('../utils/helpers');
+const {usuarioPublico,assertId,nuevaClave}=require('../utils/helpers');
 const {validarImagen}=require('../middleware/subidas');
 const HttpError=require('../utils/HttpError');
 async function perfil(id){const u=await Usuarios.buscarPorId(id);if(!u)throw new HttpError(404,'Usuario no encontrado');return usuarioPublico(u);}
@@ -55,21 +55,27 @@ async function eliminarFotoAnterior(valor){
  await Archivos.eliminar('perfiles',valor);
 }
 async function subirFoto(id,file){
- const {tipoMime}=validarImagen(file);
+ const {tipoMime,extension}=validarImagen(file);
  const usuario=await Usuarios.buscarPorId(id);
  if(!usuario)throw new HttpError(404,'Usuario no encontrado');
- const subida=await subirACloudinary(id,file.buffer);
- try{await Usuarios.cambiarFoto(id,subida.url);}
+ const subida=env.storageDriver==='cloudinary'
+  ?await subirACloudinary(id,file.buffer)
+  :{clave:nuevaClave(`usuario-${id}`,extension)};
+ if(subida.clave)await Archivos.guardar('perfiles',subida.clave,file.buffer);
+ try{await Usuarios.cambiarFoto(id,subida.url||subida.clave);}
  catch(error){
-  try{await cloudinary.uploader.destroy(subida.publicId,{resource_type:'image',invalidate:true});}
-  catch(errorLimpieza){throw new AggregateError([error,errorLimpieza],'No se pudo guardar la foto ni limpiar la carga de Cloudinary');}
+  try{
+   if(subida.publicId)await cloudinary.uploader.destroy(subida.publicId,{resource_type:'image',invalidate:true});
+   else await Archivos.eliminar('perfiles',subida.clave);
+  }
+  catch(errorLimpieza){throw new AggregateError([error,errorLimpieza],'No se pudo guardar la foto ni limpiar la carga');}
   throw error;
  }
  if(usuario.foto_perfil_clave_blob){
   try{await eliminarFotoAnterior(usuario.foto_perfil_clave_blob);}
   catch{console.error(`No se pudo eliminar la foto anterior del usuario ${id}`);}
  }
- return {foto_perfil_url:subida.url,tipo_mime:tipoMime};
+ return {foto_perfil_url:subida.url||null,...(subida.clave?{foto_perfil_clave_blob:subida.clave}:{}),tipo_mime:tipoMime};
 }
 async function obtenerFoto(id){
  const u=await Usuarios.buscarPorId(id);

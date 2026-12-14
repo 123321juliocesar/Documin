@@ -7,6 +7,33 @@ const Storage=require('./AlmacenamientoService');
 const PlantillaService=require('./PlantillaService');
 const {assertId,nuevaClave}=require('../utils/helpers');
 const HttpError=require('../utils/HttpError');
+const {validarValores,camposPendientes}=require('./PlantillaCamposService');
+
+function escaparTextoHtml(value){
+ return String(value).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+function aplicarEdicionTexto(contenido,edicion){
+ const actual=String(contenido||'');
+ const esHtml=/<[a-z][^>]*>/i.test(actual);
+ const buscar=esHtml?escaparTextoHtml(edicion.buscar):edicion.buscar;
+ const reemplazar=esHtml?escaparTextoHtml(edicion.reemplazar):edicion.reemplazar;
+ let coincidencias=0;
+ const actualizado=esHtml
+  ?actual.replace(/>([^<>]*)</g,(fragmento,texto)=>{
+   const cantidad=texto.split(buscar).length-1;
+   if(!cantidad)return fragmento;
+   coincidencias+=cantidad;
+   return `>${texto.split(buscar).join(reemplazar)}<`;
+  })
+  :actual.split(buscar).reduce((result,part,index,array)=>{
+   if(index>0)coincidencias++;
+   return result+part+(index<array.length-1?reemplazar:'');
+  },'');
+ if(coincidencias!==1){
+  throw new HttpError(422,coincidencias?'El texto elegido aparece varias veces; indica una frase más específica':'No se encontró el texto que el agente intentó modificar. Revisa el borrador e inténtalo de nuevo.',coincidencias?'DOCUMENT_EDIT_TARGET_AMBIGUOUS':'DOCUMENT_EDIT_TARGET_NOT_FOUND');
+ }
+ return actualizado;
+}
 
 async function verificarPropiedad(id,usuario,{bloquear=false,db}={}){
  const doc=await Documentos.buscar(assertId(id),db, {bloquear});
@@ -24,7 +51,16 @@ async function crear(data,usuario){
   const p=await Plantillas.buscar(data.id_plantilla);
   if(!p||p.estado!=='activa')throw new HttpError(400,'Plantilla no disponible');
   const estructura=PlantillaService.validarContenido(await Storage.leerJSONReferencia('plantillas',p.secure_url||p.clave_blob,p));
-  plantillaSnapshot={id_plantilla:p.id_plantilla,revision:p.revision,nombre:p.nombre,estructura};
+  const archivosPlantilla=typeof Archivos.listarPlantilla==='function'?await Archivos.listarPlantilla(p.id_plantilla):[];
+  const original=archivosPlantilla.find(item=>item.descripcion==='Archivo original de la plantilla');
+  if(estructura.modo==='campos'&&!original)throw new HttpError(503,'No está disponible el archivo original de la plantilla','TEMPLATE_FILE_MISSING');
+  plantillaSnapshot={
+   id_plantilla:p.id_plantilla,
+   revision:p.revision,
+   nombre:p.nombre,
+   ...(original?{archivoOriginalId:original.id_archivo,nombreArchivoOriginal:original.nombre,mimeArchivoOriginal:original.tipo_mime}:{}),
+   estructura,
+  };
  }
  const clave=nuevaClave(`borradores/${usuario.id_usuario}`);
  const doc=await Documentos.crear({...data,id_usuario:usuario.id_usuario,clave_blob_borrador:clave});
@@ -52,7 +88,7 @@ async function autoguardar(id,usuario,data){
    throw new HttpError(409,'El borrador cambió; recarga para evitar sobrescribir contenido','REVISION_CONFLICT',{revisionActual:borrador.revision});
   }
   const clave=doc.clave_blob_borrador||nuevaClave(`borradores/${usuario.id_usuario}`);
-  const nuevo={...borrador,formData:data.formData,contenido:data.contenido,contexto:data.contexto,contenidoBaseAplicado:true,revision:(borrador.revision||0)+1};
+  const nuevo={...borrador,formData:data.formData,contenido:data.contenido,contexto:data.contexto,...(Array.isArray(data.conversacion)?{conversacion:data.conversacion}:{}),historialEdicion:Array.isArray(data.historialEdicion)?data.historialEdicion:[],contenidoBaseAplicado:true,revision:(borrador.revision||0)+1};
   await Storage.guardarJSON('documentos',clave,nuevo);
   await Documentos.actualizarBorrador(doc.id_documento,clave,db);
   return {id_documento:doc.id_documento,revision:nuevo.revision,fecha_autoguardado:new Date().toISOString(),tiene_cambios_pendientes:true};
@@ -122,15 +158,146 @@ async function restaurarVersion(id,numero,usuario){
  const revisionEsperada=original.contenido?.revision;
  return autoguardar(id,usuario,{formData:v.contenido.formData||{},contenido:v.contenido.contenido||'',contexto:v.contenido.contexto||'',revisionEsperada});
 }
-async function generarConIA(id,usuario){
+async function generarConIA(id,usuario,{provider,requestId}={}){
  const original=await obtener(id,usuario);
  if(original.estado==='archivado')throw new HttpError(409,'Documento archivado');
  const draft=original.contenido;
  if(!draft)throw new HttpError(409,'Falta el contenido del documento');
+ const AI=require('./AIService');
+ const estructura=draft.plantillaSnapshot?.estructura;
+ if(estructura?.modo==='campos'){
+  const fields=estructura.campos||[];
+  const values=validarValores(fields,draft.formData||{});
+  const contexto=[original.descripcion,draft.contexto].filter(Boolean).join('\n\n').slice(0,20000);
+  const generated=await AI.generarValoresPlantilla({
+   fields,
+   currentValues:values,
+   context:contexto,
+   provider,
+   userId:usuario.id_usuario,
+   userRole:usuario.rol,
+   requestId,
+   documentId:original.id_documento,
+  });
+  const formData={...values,...generated.values};
+  const historialEdicion=[
+   ...(Array.isArray(draft.historialEdicion)?draft.historialEdicion:[]),
+   {formData:draft.formData||{},contenido:draft.contenido||'',contexto:draft.contexto||''},
+  ].slice(-5);
+  const guardado=await autoguardar(id,usuario,{
+   formData,
+   contexto:draft.contexto||'',
+   contenido:draft.contenido||'',
+   historialEdicion,
+   revisionEsperada:draft.revision,
+  });
+  return {
+   ...guardado,
+   formData,
+   pendingFields:camposPendientes(fields,formData),
+   provider:generated.provider,
+   model:generated.model,
+   usageLogged:generated.usageLogged,
+   quota:generated.quota,
+   undoAvailable:historialEdicion.length>0,
+  };
+ }
  // El documento puede estar guardado; autosave creará el nuevo borrador.
- const Gemini=require('./GeminiService');
- const nuevoContenido=await Gemini.generarDocumento(original,draft);
- return autoguardar(id,usuario,{formData:draft.formData||{},contexto:draft.contexto||'',contenido:nuevoContenido,revisionEsperada:draft.revision});
+ const generado=await AI.generarDocumento(original,draft,{
+  provider,
+  userId:usuario.id_usuario,
+  userRole:usuario.rol,
+  requestId,
+ });
+ const historialEdicion=[
+  ...(Array.isArray(draft.historialEdicion)?draft.historialEdicion:[]),
+  {formData:draft.formData||{},contenido:draft.contenido||'',contexto:draft.contexto||''},
+ ].slice(-5);
+ const guardado=await autoguardar(id,usuario,{formData:draft.formData||{},contexto:draft.contexto||'',contenido:generado.text,historialEdicion,revisionEsperada:draft.revision});
+ return {
+  ...guardado,
+  provider:generado.provider,
+  model:generado.model,
+  usageLogged:generado.usageLogged,
+  quota:generado.quota,
+  undoAvailable:historialEdicion.length>0,
+ };
+}
+async function conversar(id,usuario,{mensaje,provider,requestId}={}){
+ const documento=await obtener(id,usuario);
+ if(documento.estado==='archivado')throw new HttpError(409,'Documento archivado');
+ const draft=documento.contenido;
+ if(!draft)throw new HttpError(409,'Falta el contenido del documento');
+ const estructura=draft.plantillaSnapshot?.estructura;
+ const fields=estructura?.modo==='campos'?(estructura.campos||[]):[];
+ const AI=require('./AIService');
+ const conversation=Array.isArray(draft.conversacion)?draft.conversacion.slice(-12):[];
+ const result=await AI.editarDocumentoConversacional({
+  mensaje,
+  historial:conversation,
+  provider,
+  userId:usuario.id_usuario,
+  userRole:usuario.rol,
+  requestId,
+  documentId:documento.id_documento,
+  fields,
+  currentValues:draft.formData||{},
+  currentContent:draft.contenido||'',
+ });
+ const formData={...(draft.formData||{}),...result.actualizaciones_campos};
+ if(fields.length)validarValores(fields,formData);
+ const contenido=result.ediciones_texto.reduce(aplicarEdicionTexto,draft.contenido||'');
+ const conversacion=[
+  ...conversation,
+  {role:'user',content:mensaje.trim().slice(0,4000)},
+  {role:'assistant',content:result.respuesta},
+ ].slice(-12);
+ const historialEdicion=[
+  ...(Array.isArray(draft.historialEdicion)?draft.historialEdicion:[]),
+  {formData:draft.formData||{},contenido:draft.contenido||'',contexto:draft.contexto||''},
+ ].slice(-5);
+ const guardado=await autoguardar(id,usuario,{
+  formData,
+  contenido,
+  contexto:draft.contexto||'',
+  conversacion,
+  historialEdicion,
+  revisionEsperada:draft.revision,
+ });
+ return {
+  ...guardado,
+  respuesta:result.respuesta,
+  formData,
+  contenido,
+  conversacion,
+  undoAvailable:historialEdicion.length>0,
+  pendingFields:camposPendientes(fields,formData),
+  provider:result.provider,
+  model:result.model,
+  usageLogged:result.usageLogged,
+  quota:result.quota,
+ };
+}
+async function deshacerConversacion(id,usuario){
+ const documento=await obtener(id,usuario);
+ if(documento.estado==='archivado')throw new HttpError(409,'Documento archivado');
+ const draft=documento.contenido;
+ const history=Array.isArray(draft?.historialEdicion)?draft.historialEdicion:[];
+ if(!history.length)throw new HttpError(409,'No hay cambios conversacionales para deshacer','NO_CONVERSATION_CHANGE_TO_UNDO');
+ const previous=history[history.length-1];
+ const conversacion=[
+  ...(Array.isArray(draft.conversacion)?draft.conversacion:[]),
+  {role:'assistant',content:'Se deshizo el último cambio aplicado.'},
+ ].slice(-12);
+ const guardado=await autoguardar(id,usuario,{
+  formData:previous.formData||{},
+  contenido:previous.contenido||'',
+  contexto:previous.contexto||'',
+  conversacion,
+  historialEdicion:history.slice(0,-1),
+  revisionEsperada:draft.revision,
+ });
+ return {...guardado,formData:previous.formData||{},contenido:previous.contenido||'',conversacion,undoAvailable:history.length>1};
 }
 async function exportar(id,formato,numero,usuario){
  const doc=await verificarPropiedad(id,usuario);
@@ -142,6 +309,9 @@ async function exportar(id,formato,numero,usuario){
  }
  if(!contenido)throw new HttpError(503,'No se encuentra la versión guardada');
  const Exportacion=require('./ExportacionService');
+ if(contenido.plantillaSnapshot?.estructura?.modo==='campos'){
+  return renderizarPlantillaEstructurada(contenido,formato);
+ }
  const opciones={
   formData:contenido.formData||{},
   contexto:contenido.contexto||'',
@@ -176,4 +346,56 @@ async function exportar(id,formato,numero,usuario){
  }
  return Exportacion.convertir(doc.nombre,contenido.contenido||'',formato,opciones);
 }
-module.exports={verificarPropiedad,listar,crear,obtener,autoguardar,guardar,editarMetadatos,archivar,desarchivar,eliminarArchivado,listarVersiones,obtenerVersion,restaurarVersion,generarConIA,exportar};
+async function archivoOriginalPlantilla(snapshot){
+ let original=snapshot.archivoOriginalId?await Archivos.buscar(snapshot.archivoOriginalId):null;
+ if(original&&Number(original.id_plantilla)!==Number(snapshot.id_plantilla))throw new HttpError(404,'Archivo original no encontrado');
+ if(!original){
+  const referencias=await Archivos.listarPlantilla(snapshot.id_plantilla);
+  original=referencias.find(ref=>ref.descripcion==='Archivo original de la plantilla');
+ }
+ if(!original)throw new HttpError(503,'No está disponible el archivo original de la plantilla','TEMPLATE_FILE_MISSING');
+ const buffer=await Storage.leerReferencia('referencias',original.secure_url||original.clave_blob,original);
+ if(!buffer)throw new HttpError(503,'No está disponible el archivo original de la plantilla','TEMPLATE_FILE_MISSING');
+ if(Number(original.tamano_bytes)!==buffer.length)throw new HttpError(503,'El tamaño del archivo original no coincide con su registro','STORAGE_SIZE_MISMATCH');
+ const {validarDocumento}=require('../middleware/subidas');
+ const validacion=validarDocumento({originalname:original.nombre,buffer,size:buffer.length});
+ if(validacion.tipoMime!==original.tipo_mime)throw new HttpError(503,'El tipo del archivo original no coincide con su registro','STORAGE_CONTENT_TYPE_INVALID');
+ return {original,buffer};
+}
+async function renderizarPlantillaEstructurada(contenido,formato){
+ const snapshot=contenido.plantillaSnapshot;
+ const {original,buffer}=await archivoOriginalPlantilla(snapshot);
+ const formatoOriginal=original.tipo_mime==='application/vnd.openxmlformats-officedocument.wordprocessingml.document'?'docx':'pdf';
+ if(formato!==formatoOriginal)throw new HttpError(400,`Esta plantilla debe exportarse en formato ${formatoOriginal.toUpperCase()} para conservar su diseño`,'TEMPLATE_OUTPUT_FORMAT_MISMATCH');
+ const Exportacion=require('./ExportacionService');
+ return Exportacion.renderizarPlantillaOriginal({
+  source:buffer,
+  mimeType:original.tipo_mime,
+  fields:snapshot.estructura.campos||[],
+  values:contenido.formData||{},
+ });
+}
+async function previsualizar(id,formato,usuario){
+ const documento=await obtener(id,usuario);
+ if(documento.estado==='archivado')throw new HttpError(409,'Documento archivado');
+ const contenido=documento.contenido;
+ if(!contenido)throw new HttpError(409,'Falta el contenido del documento');
+ const estructura=contenido.plantillaSnapshot?.estructura;
+ if(estructura?.modo==='campos'){
+  const {original,buffer}=await archivoOriginalPlantilla(contenido.plantillaSnapshot);
+  const Exportacion=require('./ExportacionService');
+  return Exportacion.renderizarPlantillaOriginal({
+   source:buffer,
+   mimeType:original.tipo_mime,
+   fields:estructura.campos||[],
+   values:contenido.formData||{},
+   allowPending:true,
+  });
+ }
+ const Exportacion=require('./ExportacionService');
+ return Exportacion.convertir(documento.nombre,contenido.contenido||'',formato,{
+  formData:contenido.formData||{},
+  campos:estructura?.campos||[],
+ });
+}
+module.exports={verificarPropiedad,listar,crear,obtener,autoguardar,guardar,editarMetadatos,archivar,desarchivar,eliminarArchivado,listarVersiones,obtenerVersion,restaurarVersion,generarConIA,conversar,deshacerConversacion,exportar,previsualizar};

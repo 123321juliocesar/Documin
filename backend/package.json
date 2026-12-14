@@ -1,11 +1,11 @@
 {
-  "name": "backend-documentos-node20",
+  "name": "backend-documentos-node24",
   "version": "1.0.0",
   "private": true,
-  "description": "API por capas para generación de documentos, MySQL, Netlify Blobs y Gemini",
+  "description": "API por capas para generación de documentos, MySQL, Netlify Blobs, Gemini y OpenAI",
   "main": "server.js",
   "engines": {
-    "node": ">=20.16.0 <21.0.0"
+    "node": ">=24 <25"
   },
   "scripts": {
     "start": "node server.js",
@@ -22,7 +22,7 @@
     "cloudinary": "^2.11.0",
     "cors": "^2.8.5",
     "docx": "^9.1.1",
-    "docxtemplater": "^3.71.1",
+    "docxtemplater": "^3.71.3",
     "dotenv": "^16.6.1",
     "express": "^5.1.0",
     "express-rate-limit": "^8.0.0",
@@ -32,9 +32,12 @@
     "multer": "^2.0.0",
     "mysql2": "^3.24.6",
     "nodemailer": "^7.0.0",
+    "openai": "^7.72.0",
+    "pdf-lib": "^1.17.1",
     "pdf-parse": "^2.4.5",
     "pdfkit": "^0.17.0",
     "pizzip": "^3.3.0",
+    "sharp": "^0.35.6",
     "zod": "^3.25.0"
   }
 }

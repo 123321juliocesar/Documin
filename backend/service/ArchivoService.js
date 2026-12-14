@@ -67,6 +67,7 @@ async function descargar(id,usuario){
 }
 async function eliminar(id,usuario){
  const archivo=await autorizado(id,usuario);
+ if(archivo.descripcion==='Archivo original de la plantilla')throw new HttpError(409,'El archivo original forma parte de la plantilla y no se puede eliminar','TEMPLATE_ORIGINAL_PROTECTED');
  await Archivos.eliminar(archivo.id_archivo);
  try{await Storage.eliminarReferencia('referencias',archivo);}
  catch{throw new HttpError(500,'La referencia se eliminó de la base de datos, pero no se pudo retirar del almacenamiento','STORAGE_CLEANUP_FAILED');}
