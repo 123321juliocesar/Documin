@@ -13,7 +13,9 @@
     "test": "node --test tests/*.test.js",
     "check": "node scripts/verificarSintaxis.js",
     "admin": "node scripts/crearAdmin.js",
-    "migrate:cloudinary-private": "node scripts/migrarCloudinaryPrivado.js"
+    "migrate:cloudinary-private": "node scripts/migrarCloudinaryPrivado.js",
+    "migrate:recovery": "node scripts/migrarRecuperacion.js",
+    "smtp:verify": "node scripts/verificarSmtp.js"
   },
   "dependencies": {
     "@google/genai": "^1.0.0",
@@ -31,7 +33,7 @@
     "mammoth": "^1.9.0",
     "multer": "^2.0.0",
     "mysql2": "^3.24.6",
-    "nodemailer": "^7.0.0",
+    "nodemailer": "^7.0.13",
     "openai": "^7.72.0",
     "pdf-lib": "^1.17.1",
     "pdf-parse": "^2.4.5",

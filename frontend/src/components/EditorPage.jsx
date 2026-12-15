@@ -1,3 +1,6 @@
+import PaginatedList from './PaginatedList.jsx';
+import AIComposer from './AIComposer.jsx';
+import DocumentConversation from './DocumentConversation.jsx';
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
@@ -5,26 +8,17 @@ import {
   Cloud,
   CloudOff,
   CheckCircle2,
-  FileDown,
   Download,
-  Sparkles,
   Paperclip,
   Upload,
   FileText,
   Clock3,
   RotateCcw,
-  AlertTriangle,
-  ChevronDown,
-  Archive,
-  Plus,
   Eye,
   History,
-  ShieldCheck,
-  Mic,
-  Send,
 } from "../lib/icons.jsx";
 import { api } from "../lib/api.js";
-import { formatAiQuota, formatAiQuotaError } from "../lib/aiQuota.js";
+import { formatAiQuotaError } from "../lib/aiQuota.js";
 import { startProgressFeedback } from "../lib/multimodal/feedback.js";
 import {
   EditorSkeleton,
@@ -35,6 +29,8 @@ import {
   dateLabel,
 } from "./UI.jsx";
 import RichEditor from "./RichEditor.jsx";
+import TemplateDocumentEditor from "./TemplateDocumentEditor.jsx";
+import { mergeManualEdit } from "../lib/templateEditing.js";
 export default function EditorPage({ id, navigate, notify, refresh }) {
   const [doc, setDoc] = useState(null),
     [loading, setLoading] = useState(true),
@@ -43,8 +39,8 @@ export default function EditorPage({ id, navigate, notify, refresh }) {
   const [title, setTitle] = useState(""),
     [desc, setDesc] = useState(""),
     [form, setForm] = useState({}),
-    [context, setContext] = useState(""),
     [html, setHtml] = useState("");
+  const [manualEdits, setManualEdits] = useState([]);
   const [schema, setSchema] = useState([]),
     [status, setStatus] = useState("saved"),
     [tab, setTab] = useState("campos");
@@ -55,18 +51,14 @@ export default function EditorPage({ id, navigate, notify, refresh }) {
   const [files, setFiles] = useState([]),
     [versions, setVersions] = useState([]),
     [fileDescription, setFileDescription] = useState("");
+  const [uploadingFiles, setUploadingFiles] = useState([]);
+  const fileMutation = useRef(false);
+  const [outgoingMessage, setOutgoingMessage] = useState(""),
+    [conversationError, setConversationError] = useState("");
   const [conversation, setConversation] = useState([]),
     [chatDraft, setChatDraft] = useState(""),
     [chatSending, setChatSending] = useState(false),
-    [undoAvailable, setUndoAvailable] = useState(false),
-    [previewRefreshKey, setPreviewRefreshKey] = useState(0),
-    [inlinePreview, setInlinePreview] = useState({
-      loading: false,
-      error: "",
-      url: "",
-      blob: null,
-      format: "",
-    });
+    [undoAvailable, setUndoAvailable] = useState(false);
   const [filesLoading, setFilesLoading] = useState(true),
     [filesError, setFilesError] = useState("");
   const [versionsLoading, setVersionsLoading] = useState(true),
@@ -84,9 +76,8 @@ export default function EditorPage({ id, navigate, notify, refresh }) {
     dirty = useRef(false),
     saving = useRef(null),
     timer = useRef(null),
-    payload = useRef({ formData: {}, contenido: "", contexto: "" }),
+    payload = useRef({ formData: {}, contenido: "", contexto: "", manualEdits: [] }),
     present = useRef(true),
-    generation = useRef(null),
     loadedDocument = useRef(false),
     documentRequest = useRef(0),
     filesRequest = useRef(0),
@@ -94,14 +85,9 @@ export default function EditorPage({ id, navigate, notify, refresh }) {
     previewRequest = useRef(0),
     previewHost = useRef(null),
     previewUrl = useRef(null);
-  const [generating, setGenerating] = useState(false),
-    [generationStage, setGenerationStage] = useState("idle");
   const recognition = useRef(null),
     voiceBaseContext = useRef(""),
     aiProvidersRequest = useRef(0),
-    inlinePreviewRequest = useRef(0),
-    inlinePreviewUrl = useRef(null),
-    inlinePreviewHost = useRef(null),
     conversationRequest = useRef(null);
   const [listening, setListening] = useState(false),
     [voiceInterim, setVoiceInterim] = useState("");
@@ -238,10 +224,11 @@ export default function EditorPage({ id, navigate, notify, refresh }) {
             formData: content.formData || {},
             contenido,
             contexto: content.contexto || "",
+            manualEdits: content.manualEdits || [],
           };
           setForm(payload.current.formData);
           setHtml(contenido);
-          setContext(payload.current.contexto);
+          setManualEdits(payload.current.manualEdits);
           setConversation(
             Array.isArray(content.conversacion) ? content.conversacion : [],
           );
@@ -283,7 +270,6 @@ export default function EditorPage({ id, navigate, notify, refresh }) {
     return () => {
       present.current = false;
       controller.abort();
-      generation.current?.abort();
       conversationRequest.current?.abort();
       const activeRecognition = recognition.current;
       if (activeRecognition) {
@@ -296,10 +282,7 @@ export default function EditorPage({ id, navigate, notify, refresh }) {
         recognition.current = null;
       }
       previewRequest.current++;
-      inlinePreviewRequest.current++;
       if (previewUrl.current) URL.revokeObjectURL(previewUrl.current);
-      if (inlinePreviewUrl.current)
-        URL.revokeObjectURL(inlinePreviewUrl.current);
       clearTimeout(timer.current);
     };
   }, [load]);
@@ -340,97 +323,6 @@ export default function EditorPage({ id, navigate, notify, refresh }) {
     };
   }, [previewState.blob, previewState.format]);
   useEffect(() => {
-    if (!doc || !loadedDocument.current) return undefined;
-    const snapshot = doc.contenido?.plantillaSnapshot;
-    const format =
-      snapshot?.estructura?.modo === "campos"
-        ? snapshot.mimeArchivoOriginal ===
-          "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-          ? "docx"
-          : "pdf"
-        : "pdf";
-    const controller = new AbortController();
-    const request = ++inlinePreviewRequest.current;
-    const timerId = setTimeout(async () => {
-      setInlinePreview((current) => ({ ...current, loading: true, error: "" }));
-      try {
-        await persist(false, { notifyError: false, reportProgress: false });
-        if (
-          !present.current ||
-          request !== inlinePreviewRequest.current ||
-          controller.signal.aborted
-        )
-          return;
-        const blob = await api.previewDoc(id, format, controller.signal);
-        if (
-          !present.current ||
-          request !== inlinePreviewRequest.current ||
-          controller.signal.aborted
-        )
-          return;
-        if (inlinePreviewUrl.current)
-          URL.revokeObjectURL(inlinePreviewUrl.current);
-        const url = format === "pdf" ? URL.createObjectURL(blob) : "";
-        inlinePreviewUrl.current = url || null;
-        setInlinePreview({
-          loading: format === "docx",
-          error: "",
-          url,
-          blob,
-          format,
-        });
-      } catch (error) {
-        if (
-          error.name !== "AbortError" &&
-          present.current &&
-          request === inlinePreviewRequest.current
-        )
-          setInlinePreview({
-            loading: false,
-            error: error.message || "No se pudo preparar la vista previa.",
-            url: "",
-            blob: null,
-            format,
-          });
-      }
-    }, 450);
-    return () => {
-      clearTimeout(timerId);
-      controller.abort();
-    };
-  }, [doc, id, form, html, previewRefreshKey]);
-  useEffect(() => {
-    if (
-      !inlinePreview.blob ||
-      inlinePreview.format !== "docx" ||
-      !inlinePreviewHost.current
-    )
-      return;
-    let active = true;
-    const host = inlinePreviewHost.current;
-    host.replaceChildren();
-    import("docx-preview")
-      .then(({ renderAsync }) =>
-        renderAsync(inlinePreview.blob, host, null, { inWrapper: true }),
-      )
-      .then(() => {
-        if (active)
-          setInlinePreview((current) => ({ ...current, loading: false }));
-      })
-      .catch((error) => {
-        if (active)
-          setInlinePreview((current) => ({
-            ...current,
-            loading: false,
-            error: error.message || "No se pudo preparar la vista previa.",
-          }));
-      });
-    return () => {
-      active = false;
-      host.replaceChildren();
-    };
-  }, [inlinePreview.blob, inlinePreview.format]);
-  useEffect(() => {
     window.__documentaAntesSalir = async () => {
       try {
         if (dirty.current || saving.current) await persist();
@@ -457,7 +349,7 @@ export default function EditorPage({ id, navigate, notify, refresh }) {
     payload.current = { ...payload.current, [kind]: value };
     if (kind === "formData") setForm(value);
     if (kind === "contenido") setHtml(value);
-    if (kind === "contexto") setContext(value);
+    if (kind === "manualEdits") setManualEdits(value);
     dirty.current = true;
     setUndoAvailable(false);
     setStatus("dirty");
@@ -477,6 +369,7 @@ export default function EditorPage({ id, navigate, notify, refresh }) {
       formData: { ...payload.current.formData },
       contenido: payload.current.contenido,
       contexto: payload.current.contexto,
+      manualEdits: [...(payload.current.manualEdits || [])],
       revisionEsperada: revision.current,
     };
     dirty.current = false;
@@ -555,80 +448,6 @@ export default function EditorPage({ id, navigate, notify, refresh }) {
     }
     if (result) notify(result.message, result.type);
   }
-  async function generate() {
-    if (generation.current) return;
-    const controller = new AbortController();
-    generation.current = controller;
-    setGenerating(true);
-    setGenerationStage("saving");
-    setBusy(true);
-    const stopProgress = startProgressFeedback();
-    let result;
-    try {
-      await persist(false, { notifyError: false, reportProgress: false });
-      if (controller.signal.aborted)
-        result = {
-          message:
-            "Se canceló la solicitud de generación. La petición no llegó a enviarse.",
-          type: "cancelled",
-        };
-      else {
-        setStatus("generating");
-        setGenerationStage("generating");
-        const generated = await api.generate(
-          id,
-          { provider: aiProvider },
-          controller.signal,
-        );
-        const quotaNotice = formatAiQuota(generated.quota);
-        result =
-          generated.usageLogged === false
-            ? {
-                message:
-                  "La generación terminó, pero no se pudo registrar el consumo de tokens. Revisa la configuración de MySQL.",
-                type: "error",
-              }
-            : {
-                message:
-                  `${aiProvider === "openai"
-                    ? "OpenAI generó un borrador para revisar."
-                    : "Gemini generó un borrador para revisar."}${quotaNotice ? ` ${quotaNotice}` : ""}`,
-                type: "success",
-              };
-        setGenerationStage("refreshing");
-        refresh();
-        await load();
-      }
-    } catch (e) {
-      if (e.name === "AbortError")
-        result = {
-          message:
-            "Se interrumpió la solicitud de generación en este navegador. El servidor podría continuar procesándola.",
-          type: "cancelled",
-        };
-      else if (e.code === "REQUIRED_FIELDS")
-        result = {
-          message: "Completa todos los campos obligatorios antes de generar.",
-          type: "error",
-        };
-      else result = { message: formatAiQuotaError(e), type: "error" };
-    } finally {
-      stopProgress();
-      if (generation.current === controller) generation.current = null;
-      setGenerating(false);
-      setGenerationStage("idle");
-      setBusy(false);
-      setStatus((current) =>
-        current === "generating" || current === "refreshing"
-          ? "saved"
-          : current,
-      );
-    }
-    if (result) notify(result.message, result.type);
-  }
-  function cancelGeneration() {
-    if (generationStage === "generating") generation.current?.abort();
-  }
   async function undoConversation() {
     if (!undoAvailable || busy) return;
     setBusy(true);
@@ -638,16 +457,20 @@ export default function EditorPage({ id, navigate, notify, refresh }) {
         ...payload.current,
         formData: result.formData || {},
         contenido: result.contenido || "",
+        manualEdits: result.manualEdits ?? payload.current.manualEdits,
       };
       payload.current = nextPayload;
       revision.current = result.revision;
       setSavedRev(result.revision);
       setForm(nextPayload.formData);
       setHtml(nextPayload.contenido);
+      setManualEdits(nextPayload.manualEdits || []);
       setConversation(
         Array.isArray(result.conversacion) ? result.conversacion : [],
       );
       setUndoAvailable(Boolean(result.undoAvailable));
+      setOutgoingMessage("");
+      setConversationError("");
       dirty.current = false;
       setStatus("saved");
       notify("Se deshizo el último cambio conversacional.", "success");
@@ -657,61 +480,67 @@ export default function EditorPage({ id, navigate, notify, refresh }) {
       setBusy(false);
     }
   }
-  async function sendConversation(event) {
+  async function sendConversation(event, retryMessage) {
     event.preventDefault();
-    const message = chatDraft.trim();
-    if (!message || chatSending || busy) return;
+    const message = (retryMessage ?? chatDraft).trim();
+    if (!message || chatSending || busy || conversationRequest.current) return;
     if (!selectedAIProvider?.available) {
       notify("El proveedor seleccionado no está configurado.", "error");
       return;
     }
     const controller = new AbortController();
     conversationRequest.current = controller;
+    setOutgoingMessage(message);
+    setConversationError("");
+    setChatDraft("");
     setChatSending(true);
     setBusy(true);
     try {
       await persist(false, { notifyError: false, reportProgress: false });
+      if (controller.signal.aborted) throw new DOMException("Cancelado", "AbortError");
       const result = await api.converseDocument(
         id,
         { mensaje: message, provider: aiProvider },
         controller.signal,
       );
-      if (controller.signal.aborted) return;
+      if (controller.signal.aborted) throw new DOMException("Cancelado", "AbortError");
+      if (!present.current) return;
       const nextPayload = {
         ...payload.current,
         formData: result.formData || payload.current.formData,
         contenido: result.contenido ?? payload.current.contenido,
+        manualEdits: result.manualEdits ?? payload.current.manualEdits,
       };
       payload.current = nextPayload;
       revision.current = result.revision;
       setSavedRev(result.revision);
       setForm(nextPayload.formData);
       setHtml(nextPayload.contenido);
+      setManualEdits(nextPayload.manualEdits || []);
       setConversation(
-        Array.isArray(result.conversacion) ? result.conversacion : [],
+        Array.isArray(result.conversacion) ? result.conversacion : [
+          ...conversation,
+          { role: "user", content: message },
+          { role: "assistant", content: result.respuesta || "Se actualizó el documento." },
+        ],
       );
+      setOutgoingMessage("");
       setUndoAvailable(Boolean(result.undoAvailable));
       dirty.current = false;
       setStatus("saved");
       setChatDraft("");
+      if (structuredTemplate && !schema.length) await load();
       if (result.usageLogged === false)
         notify(
           "El cambio se aplicó, pero no se pudo registrar el consumo de tokens.",
           "error",
         );
-      else
-        notify(
-          [result.respuesta, formatAiQuota(result.quota)]
-            .filter(Boolean)
-            .join("\n\n"),
-          "success",
-        );
     } catch (error) {
-      if (error.name !== "AbortError")
-        notify(
-          formatAiQuotaError(error),
-          "error",
-        );
+      if (!present.current) return;
+      setChatDraft(message);
+      setConversationError(error.name === "AbortError"
+        ? "Se detuvo la consulta. Puedes volver a enviarla cuando quieras."
+        : formatAiQuotaError(error));
     } finally {
       if (conversationRequest.current === controller)
         conversationRequest.current = null;
@@ -719,15 +548,14 @@ export default function EditorPage({ id, navigate, notify, refresh }) {
       setBusy(false);
     }
   }
-  function stopVoice(send = true) {
-    voiceBaseContext.current = send ? voiceBaseContext.current : context;
+  function stopVoice() {
     if (!recognition.current) return;
-    recognition.current.__sendAfterStop = send;
+    recognition.current.__sendAfterStop = false;
     recognition.current.stop();
   }
   function startVoice() {
     if (listening) {
-      stopVoice(true);
+      stopVoice();
       return;
     }
     if (!voiceSupported) {
@@ -740,11 +568,11 @@ export default function EditorPage({ id, navigate, notify, refresh }) {
     const SpeechRecognitionApi =
       window.SpeechRecognition || window.webkitSpeechRecognition;
     const instance = new SpeechRecognitionApi();
-    voiceBaseContext.current = context;
+    voiceBaseContext.current = chatDraft;
     instance.lang = "es-ES";
     instance.continuous = true;
     instance.interimResults = true;
-    instance.__sendAfterStop = true;
+    instance.__sendAfterStop = false;
     instance.__hasSpeech = false;
     instance.onstart = () => {
       setListening(true);
@@ -766,7 +594,7 @@ export default function EditorPage({ id, navigate, notify, refresh }) {
           .filter(Boolean)
           .join("\n");
         voiceBaseContext.current = next;
-        change("contexto", next);
+        setChatDraft(next);
       }
     };
     instance.onerror = (event) => {
@@ -783,12 +611,7 @@ export default function EditorPage({ id, navigate, notify, refresh }) {
     instance.onend = () => {
       setListening(false);
       setVoiceInterim("");
-      const send = instance.__sendAfterStop && instance.__hasSpeech;
       if (recognition.current === instance) recognition.current = null;
-      if (send)
-        setTimeout(() => {
-          if (present.current) generate();
-        }, 120);
     };
     recognition.current = instance;
     try {
@@ -815,28 +638,36 @@ export default function EditorPage({ id, navigate, notify, refresh }) {
       setBusy(false);
     }
   }
-  async function upload(e) {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    if (file.size > 8 * 1024 * 1024) {
-      notify("El archivo supera los 8 MB permitidos.", "error");
-      return;
-    }
-    const fd = new FormData();
-    fd.append("archivo", file);
-    if (fileDescription) fd.append("descripcion", fileDescription);
-    setBusy(true);
+  async function upload(event) {
+    const input = event.target;
+    const selected = Array.from(input.files || []);
+    input.value = "";
+    if (!selected.length || busy || fileMutation.current) return;
+    if (filesLoading) { notify("Espera a que terminen de cargar los archivos adjuntos.", "info"); return; }
+    if (listening) { notify("Detén el dictado antes de adjuntar archivos.", "info"); return; }
+    if (files.length + selected.length > 3) { notify("Puedes adjuntar hasta 3 archivos. Quita uno antes de agregar otro.", "error"); return; }
+    if (selected.some(file => file.size > 8 * 1024 * 1024)) { notify("Cada archivo debe pesar hasta 8 MB.", "error"); return; }
+    if (selected.some(file => !/\.(pdf|docx|txt|png|jpe?g|webp)$/i.test(file.name))) { notify("Adjunta PDF, DOCX, TXT o imágenes PNG, JPEG y WEBP.", "error"); return; }
+    if (files.reduce((sum, file) => sum + Number(file.tamano_bytes || 0), 0) + selected.reduce((sum, file) => sum + file.size, 0) > 12 * 1024 * 1024) { notify("Los archivos adjuntos no pueden superar 12 MB en total.", "error"); return; }
+    fileMutation.current = true; setBusy(true); setUploadingFiles(selected);
+    const attached = [...files];
     try {
-      await api.uploadDocFile(id, fd);
-      await loadFiles();
-      notify("Referencia adjuntada.");
-      setFileDescription("");
-    } catch (err) {
-      notify(err.message, "error");
-    } finally {
-      setBusy(false);
-      e.target.value = "";
-    }
+      for (let index = 0; index < selected.length; index++) {
+        const data = new FormData(); data.append("archivo", selected[index]);
+        if (fileDescription) data.append("descripcion", fileDescription);
+        const uploaded = await api.uploadDocFile(id, data);
+        attached.push(uploaded); setFiles([...attached]); setUploadingFiles(selected.slice(index + 1));
+      }
+      await loadFiles(); setFileDescription(""); notify(selected.length === 1 ? "Archivo adjuntado al asistente." : "Archivos adjuntados al asistente.");
+    } catch (error) { await loadFiles(); notify(error.message, "error"); }
+    finally { fileMutation.current = false; setBusy(false); setUploadingFiles([]); }
+  }
+  async function removeAttachment(file) {
+    if (busy || fileMutation.current) return;
+    fileMutation.current = true; setBusy(true);
+    try { await api.deleteFile(file.id_archivo); setFiles(current => current.filter(item => item.id_archivo !== file.id_archivo)); await loadFiles(); notify("Archivo quitado del asistente."); }
+    catch (error) { await loadFiles(); notify(error.message, "error"); }
+    finally { fileMutation.current = false; setBusy(false); }
   }
   async function restore(number) {
     setBusy(true);
@@ -974,9 +805,11 @@ export default function EditorPage({ id, navigate, notify, refresh }) {
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
       ? "docx"
       : "pdf";
+  const manuallyEditedParagraphs = new Set(manualEdits.filter(edit => edit.antes !== edit.despues).map(edit => edit.parte + ":" + edit.parrafo));
+  const fieldIsManual = (field) => { const location = field.ubicacion?.docx_locator; return location && manuallyEditedParagraphs.has(location.parte + ":" + location.parrafo); };
   const requiredFields = structuredTemplate
     ? schema.filter(
-        (field) => field.obligatorio && !String(form[field.clave] ?? "").trim(),
+        (field) => field.obligatorio && !fieldIsManual(field) && !String(form[field.clave] ?? "").trim(),
       )
     : [];
   const selectedAIProvider = aiProviders?.providers.find(
@@ -1057,6 +890,7 @@ export default function EditorPage({ id, navigate, notify, refresh }) {
           </div>
         </div>
         <div className="editor-top-actions">
+          <button type="button" className="btn btn-outline btn-sm" onClick={() => setModal("document-tools")}><History size={15}/> Datos y versiones</button>
           {structuredTemplate && (
             <button
               className="btn btn-outline btn-sm"
@@ -1102,59 +936,23 @@ export default function EditorPage({ id, navigate, notify, refresh }) {
       <div className="editor-shell">
         <div className="editor-canvas">
           {structuredTemplate ? (
-            <div className="notice" style={{ margin: "0 0 16px" }}>
-              El archivo original y su diseño se conservan. Completa o revisa
-              los campos y abre la vista previa antes de exportar.
-            </div>
-          ) : (
-            <RichEditor
-              value={html}
-              onChange={(value) => change("contenido", value)}
+            <TemplateDocumentEditor
+              format={structuredOutputFormat}
+              fields={schema}
+              values={form}
+              manualEdits={manualEdits}
+              onManualEdit={(edit) => change("manualEdits", mergeManualEdit(payload.current.manualEdits || [], edit))}
               readOnly={busy}
+              reloadKey={String(id) + ':' + savedRev}
+              onFieldChange={(key, value) => change("formData", { ...payload.current.formData, [key]: value })}
+              loadDocument={async (signal) => {
+                await persist(false, { notifyError: false, reportProgress: false });
+                if (signal.aborted) throw new DOMException("Cancelado", "AbortError");
+                return structuredOutputFormat === "docx" ? api.documentEditor(id, signal) : api.previewDoc(id, structuredOutputFormat, signal);
+              }}
             />
-          )}
-          {generating && (
-            <div
-              className="generation-loading-overlay"
-              role="status"
-              aria-live="polite"
-              aria-busy="true"
-            >
-              <div className="generation-loading-heading">
-                <span className="spinner" aria-hidden="true" />
-                {generationStage === "saving"
-                  ? "Guardando cambios antes de generar..."
-                  : generationStage === "refreshing"
-                    ? "Actualizando el documento generado..."
-                    : aiProvider === "openai"
-                      ? "OpenAI está generando tu documento"
-                      : "Gemini está generando tu documento"}
-              </div>
-              <Skeleton style={{ width: "74%" }} />
-              <div className="generation-page-skeleton">
-                {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((key) => (
-                  <Skeleton
-                    key={key}
-                    style={{
-                      width:
-                        key === 1
-                          ? "62%"
-                          : key % 4 === 0
-                            ? "71%"
-                            : key % 3 === 0
-                              ? "86%"
-                              : "100%",
-                      height: key === 1 ? 22 : 14,
-                      marginBottom: key === 1 ? 28 : 14,
-                    }}
-                  />
-                ))}
-              </div>
-              <span className="sr-only">
-                Tus campos y contexto permanecen guardados mientras se completa
-                la solicitud.
-              </span>
-            </div>
+          ) : (
+            <RichEditor value={html} onChange={(value) => change("contenido", value)} readOnly={busy} />
           )}
           {!structuredTemplate &&
             doc.contenido?.plantillaSnapshot &&
@@ -1168,306 +966,37 @@ export default function EditorPage({ id, navigate, notify, refresh }) {
                 “Contenido base de la plantilla”.
               </div>
             )}
-          <div
-            className="hint"
-            style={{ textAlign: "center", marginBottom: 24 }}
-          >
-            Documento editable · Revisa el resultado antes de utilizarlo
-          </div>
-          <section
-            className="card stack"
-            aria-labelledby="document-live-preview-title"
-          >
-            <div className="row-between">
-              <h3 id="document-live-preview-title" style={{ margin: 0 }}>
-                Vista previa actualizada
-              </h3>
-              <button
-                type="button"
-                className="btn btn-ghost btn-sm"
-                onClick={() => setPreviewRefreshKey((value) => value + 1)}
-              >
-                Actualizar
-              </button>
-            </div>
-            {inlinePreview.loading && (
-              <span className="inline-loading" role="status">
-                <span className="spinner" aria-hidden="true" />
-                Preparando la vista previa...
-              </span>
-            )}
-            {inlinePreview.error && (
-              <RequestError
-                message={inlinePreview.error}
-                onRetry={() => setPreviewRefreshKey((value) => value + 1)}
-              />
-            )}
-            {inlinePreview.format === "pdf" && inlinePreview.url && (
-              <iframe
-                title="Vista previa actual del documento"
-                src={inlinePreview.url}
-                style={{
-                  width: "100%",
-                  height: 620,
-                  border: "1px solid var(--line)",
-                  borderRadius: 10,
-                }}
-              />
-            )}
-            {inlinePreview.format === "docx" && inlinePreview.blob && (
-              <div
-                ref={inlinePreviewHost}
-                style={{
-                  maxHeight: 620,
-                  overflow: "auto",
-                  background: "var(--canvas)",
-                  padding: 12,
-                  border: "1px solid var(--line)",
-                  borderRadius: 10,
-                }}
-              />
-            )}
-          </section>
         </div>
-        <aside className="editor-side">
-          <div className="card">
-            <div className="row-between">
-              <h3 style={{ margin: 0 }}>Asistente inteligente</h3>
-              <span className="icon-chip" style={{ width: 30, height: 30 }}>
-                <Sparkles size={16} />
-              </span>
-            </div>
-            <p className="hint" style={{ marginTop: 9 }}>
-              Completa los datos de la plantilla. La IA redactará un borrador
-              sin reemplazar automáticamente tu revisión.
-            </p>
-            <div className="form-field" style={{ marginTop: 12 }}>
-              <label htmlFor="ai-provider">Proveedor de IA</label>
-              <select
-                id="ai-provider"
-                className="select"
-                value={aiProvider}
-                disabled={aiProvidersLoading || busy || !aiProviders}
-                onChange={(event) => setAIProvider(event.target.value)}
-                aria-describedby="ai-provider-status"
-              >
-                <option
-                  value="gemini"
-                  disabled={
-                    !aiProviders?.providers.find(
-                      (provider) => provider.id === "gemini",
-                    )?.available
-                  }
-                >
-                  {aiProviders?.providers.find(
-                    (provider) => provider.id === "gemini",
-                  )?.available
-                    ? "Google Gemini"
-                    : "Google Gemini (no configurado)"}
-                </option>
-                <option
-                  value="openai"
-                  disabled={
-                    !aiProviders?.providers.find(
-                      (provider) => provider.id === "openai",
-                    )?.available
-                  }
-                >
-                  {aiProviders?.providers.find(
-                    (provider) => provider.id === "openai",
-                  )?.available
-                    ? "OpenAI"
-                    : "OpenAI (no configurado)"}
-                </option>
-              </select>
-              <p
-                id="ai-provider-status"
-                className="hint"
-                role={aiProvidersError ? "alert" : "status"}
-                style={{ margin: "5px 0 0" }}
-              >
-                {aiProvidersLoading ? (
-                  "Cargando proveedores..."
-                ) : aiProvidersError ? (
-                  <>
-                    {aiProvidersError}{" "}
-                    <button
-                      type="button"
-                      className="btn btn-ghost btn-sm"
-                      onClick={() => loadAIProviders()}
-                    >
-                      Reintentar
-                    </button>
-                  </>
-                ) : selectedAIProvider?.available ? (
-                  aiProvider === "openai" ? (
-                    "OpenAI está listo."
-                  ) : (
-                    "Gemini está listo."
-                  )
-                ) : (
-                  "El proveedor seleccionado no está configurado."
-                )}
-              </p>
-            </div>
-            {listening && (
-              <button
-                type="button"
-                className="btn btn-ghost btn-full"
-                style={{ marginTop: 6 }}
-                onClick={() => {
-                  if (recognition.current) {
-                    recognition.current.__sendAfterStop = false;
-                    recognition.current.stop();
-                  }
-                }}
-              >
-                Cancelar dictado
-              </button>
-            )}
-            {(listening || voiceInterim) && (
-              <p className="hint" style={{ marginTop: 8, color: "#7c3aed" }}>
-                {listening ? "Escuchando" : null}
-                {voiceInterim ? `${listening ? " · " : ""}${voiceInterim}` : ""}
-              </p>
-            )}{" "}
-            {generating && (
-              <button
-                type="button"
-                className="btn btn-outline btn-full"
-                style={{ marginTop: 8 }}
-                onClick={cancelGeneration}
-              >
-                Cancelar solicitud
-              </button>
-            )}
+        <aside className="editor-side assistant-sidebar" aria-label="Chat del documento">
+          <div className="card assistant-workspace document-chat-workspace">
+            <DocumentConversation
+              messages={outgoingMessage ? [...conversation, { role: "user", content: outgoingMessage }] : conversation}
+              sending={chatSending} error={conversationError}
+              onRetry={event => sendConversation(event, outgoingMessage)}
+              undoAvailable={undoAvailable} onUndo={undoConversation} busy={busy}
+            />
+            {chatSending && <button type="button" className="document-chat-cancel" onClick={() => conversationRequest.current?.abort()}>Detener respuesta</button>}
+            {filesError && <RequestError message={filesError} onRetry={() => loadFiles()}/>}
+            <AIComposer
+              value={chatDraft} onChange={setChatDraft} onSend={sendConversation}
+              provider={aiProvider} onProviderChange={setAIProvider}
+              providers={aiProviders} providersLoading={aiProvidersLoading} providersError={aiProvidersError}
+              onRetryProviders={() => loadAIProviders()}
+              attachments={files} uploading={uploadingFiles} onAttach={upload} onRemove={removeAttachment}
+              busy={busy || filesLoading}
+              canSend={!aiProvidersLoading && !aiProvidersError && selectedAIProvider?.available && status !== "error" && Boolean(chatDraft.trim())}
+              listening={listening} interim={voiceInterim} onMicrophone={startVoice}
+              maxLength={4000} placeholder="Escribe tu consulta o pide un cambio…"
+            />
           </div>
-          <div className="card">
-            <div className="tabs" style={{ width: "100%", marginBottom: 12 }}>
-              <button
-                className="tab"
-                style={{ flex: 1 }}
-                aria-selected={tab === "campos"}
-                onClick={() => setTab("campos")}
-              >
-                Campos
-              </button>
-              <button
-                className="tab"
-                style={{ flex: 1 }}
-                aria-selected={tab === "chat"}
-                onClick={() => setTab("chat")}
-              >
-                Conversación
-              </button>
-              <button
-                className="tab"
-                style={{ flex: 1 }}
-                aria-selected={tab === "archivos"}
-                onClick={() => setTab("archivos")}
-              >
-                Archivos
-              </button>
-              <button
-                className="tab"
-                style={{ flex: 1 }}
-                aria-selected={tab === "versiones"}
-                onClick={() => setTab("versiones")}
-              >
-                Versiones
-              </button>
-            </div>
-            {tab === "chat" && (
-              <section className="stack" aria-label="Edición conversacional">
-                <h3 style={{ margin: 0 }}>Editar con el asistente</h3>
-                <p className="hint" style={{ margin: 0 }}>
-                  Pide generar, corregir, ampliar o reducir una sección. Se
-                  guardará un historial y podrás revisar cada cambio en la vista
-                  previa.
-                </p>
-                <div
-                  className="stack"
-                  role="log"
-                  aria-live="polite"
-                  aria-relevant="additions text"
-                  aria-label="Historial de conversación"
-                  style={{ maxHeight: 360, overflowY: "auto", padding: 8 }}
-                >
-                  {!conversation.length && (
-                    <p className="hint">
-                      Por ejemplo: «Corrige el segundo párrafo sin cambiar los
-                      datos del documento».
-                    </p>
-                  )}
-                  {conversation.map((message, index) => (
-                    <article
-                      key={`${index}-${message.role}`}
-                      className="card"
-                      style={{
-                        padding: 11,
-                        alignSelf:
-                          message.role === "user" ? "flex-end" : "stretch",
-                        maxWidth: "95%",
-                      }}
-                    >
-                      <strong>
-                        {message.role === "user" ? "Tú" : "Asistente"}
-                      </strong>
-                      <p style={{ margin: "5px 0 0", whiteSpace: "pre-wrap" }}>
-                        {message.content}
-                      </p>
-                    </article>
-                  ))}
-                </div>
-                <button
-                  type="button"
-                  className="btn btn-outline btn-sm"
-                  onClick={undoConversation}
-                  disabled={!undoAvailable || busy}
-                >
-                  <RotateCcw size={15} /> Deshacer último cambio
-                </button>
-                <form onSubmit={sendConversation} className="stack">
-                  <label htmlFor="document-chat-message">
-                    ¿Qué quieres cambiar?
-                  </label>
-                  <textarea
-                    id="document-chat-message"
-                    className="textarea"
-                    rows={3}
-                    maxLength={4000}
-                    value={chatDraft}
-                    onChange={(event) => setChatDraft(event.target.value)}
-                    placeholder="Describe el cambio que necesitas..."
-                    disabled={chatSending}
-                  />
-                  <button
-                    type="submit"
-                    className="btn btn-brand btn-full"
-                    disabled={
-                      !chatDraft.trim() ||
-                      chatSending ||
-                      busy ||
-                      aiProvidersLoading ||
-                      Boolean(aiProvidersError) ||
-                      !selectedAIProvider?.available
-                    }
-                    aria-busy={chatSending}
-                  >
-                    {chatSending ? (
-                      <>
-                        <span className="spinner" aria-hidden="true" />{" "}
-                        Aplicando cambio...
-                      </>
-                    ) : (
-                      <>
-                        <Send size={15} /> Enviar al asistente
-                      </>
-                    )}
-                  </button>
-                </form>
-              </section>
-            )}
+        </aside>
+      </div>
+      {modal === "document-tools" && (
+        <Modal title="Datos y versiones del documento" onClose={() => setModal(null)}>
+          <div className="tabs document-tools-tabs" role="tablist" aria-label="Herramientas del documento">
+            {[["campos", "Datos"], ["archivos", "Archivos"], ["versiones", "Versiones"]].map(([value, label]) => <button key={value} type="button" role="tab" className="tab" aria-selected={tab === value} onClick={() => setTab(value)}>{label}</button>)}
+          </div>
+          <div className="document-tools-content" role="tabpanel">
             {tab === "campos" && (
               <>
                 <h3>Datos del documento</h3>
@@ -1483,8 +1012,9 @@ export default function EditorPage({ id, navigate, notify, refresh }) {
                 )}
                 {!schema.length && (
                   <p className="hint">
-                    Este documento no tiene campos predefinidos. Puedes redactar
-                    libremente.
+                    {structuredTemplate
+                      ? "La plantilla está guardada sin campos predefinidos. Indica abajo qué datos quieres rellenar; se identificarán sus ubicaciones al utilizarlos."
+                      : "Este documento no tiene campos predefinidos. Puedes redactar libremente."}
                   </p>
                 )}
                 {schema.map((c) => {
@@ -1493,6 +1023,7 @@ export default function EditorPage({ id, navigate, notify, refresh }) {
                   const requiredMissing =
                     structuredTemplate &&
                     c.obligatorio &&
+                    !fieldIsManual(c) &&
                     !String(value).trim();
                   const textField = !["numero", "moneda", "seleccion"].includes(
                     c.tipo,
@@ -1516,8 +1047,8 @@ export default function EditorPage({ id, navigate, notify, refresh }) {
                             : e.target.value,
                       }),
                     maxLength,
-                    required: Boolean(c.obligatorio),
-                    disabled: busy,
+                    required: Boolean(c.obligatorio && !fieldIsManual(c)),
+                    disabled: busy || fieldIsManual(c),
                     "aria-invalid": requiredMissing || undefined,
                     "aria-describedby": requiredMissing
                       ? `${fieldId}-error`
@@ -1527,10 +1058,11 @@ export default function EditorPage({ id, navigate, notify, refresh }) {
                     <div key={c.clave} className="form-field">
                       <label htmlFor={fieldId}>
                         {c.etiqueta}{" "}
-                        {c.obligatorio && (
+                        {c.obligatorio && !fieldIsManual(c) && (
                           <span className="field-required">*</span>
                         )}
                       </label>
+                      {fieldIsManual(c) && <p className="hint">Edita este párrafo directamente en la hoja para conservar tus cambios manuales.</p>}
                       {c.significado && (
                         <p className="hint" style={{ margin: "-5px 0 7px" }}>
                           <span>Significado:</span> {c.significado}
@@ -1577,79 +1109,13 @@ export default function EditorPage({ id, navigate, notify, refresh }) {
                     </div>
                   );
                 })}
-                <div className="form-field">
-                  <label htmlFor="contexto">
-                    Contexto adicional para la IA
-                  </label>
-                  <textarea
-                    id="contexto"
-                    className="textarea"
-                    rows={4}
-                    placeholder="Explica cualquier condición o detalle importante..."
-                    value={context}
-                    disabled={busy}
-                    onChange={(e) => change("contexto", e.target.value)}
-                  />
-                </div>
-                <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
-                  <button
-                    type="button"
-                    className="icon-button"
-                    style={{
-                      width: 42,
-                      height: 42,
-                      flex: "0 0 42px",
-                      color: "#000",
-                      background: "#fff",
-                    }}
-                    disabled={
-                      (busy && !listening) ||
-                      aiProvidersLoading ||
-                      Boolean(aiProvidersError) ||
-                      !selectedAIProvider?.available ||
-                      status === "error"
-                    }
-                    onClick={startVoice}
-                    title={
-                      voiceSupported
-                        ? listening
-                          ? "Terminar y generar"
-                          : "Hablar instrucciones por voz y generar"
-                        : "Reconocimiento de voz no disponible"
-                    }
-                    aria-label={
-                      listening
-                        ? "Terminar dictado y generar"
-                        : "Dictar instrucciones por voz y generar"
-                    }
-                    aria-pressed={listening}
-                  >
-                    <Mic size={20} />
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-brand"
-                    style={{ flex: 1 }}
-                    disabled={
-                      busy ||
-                      aiProvidersLoading ||
-                      Boolean(aiProvidersError) ||
-                      !selectedAIProvider?.available ||
-                      status === "error"
-                    }
-                    onClick={generate}
-                  >
-                    <Send size={15} />{" "}
-                    {structuredTemplate ? "Completar campos con IA" : "Enviar"}
-                  </button>
-                </div>
               </>
             )}
             {tab === "archivos" && (
               <>
                 <h3>Archivos de referencia</h3>
                 <p className="hint">
-                  Admite PDF, DOCX y TXT hasta 8 MB por archivo.
+                  Adjunta PDF, Word, texto o imágenes. Hasta 3 archivos y 12 MB en total.
                 </p>
                 <input
                   className="input"
@@ -1667,7 +1133,8 @@ export default function EditorPage({ id, navigate, notify, refresh }) {
                   <Upload size={15} /> Adjuntar archivo
                   <input
                     type="file"
-                    accept=".pdf,.docx,.txt"
+                    accept=".pdf,.docx,.txt,.png,.jpg,.jpeg,.webp"
+                    multiple
                     hidden
                     disabled={busy}
                     onChange={upload}
@@ -1711,7 +1178,7 @@ export default function EditorPage({ id, navigate, notify, refresh }) {
                     text="Adjunta PDF, DOCX o TXT para dar contexto a la IA."
                   />
                 )}
-                {files.map((f) => (
+                <PaginatedList items={files} label="archivos de referencia" resetKey={id} busy={filesLoading}>{pageItems => pageItems.map((f) => (
                   <div className="recent-item" key={f.id_archivo}>
                     <FileText size={16} color="#171717" />
                     <div className="meta">
@@ -1729,7 +1196,7 @@ export default function EditorPage({ id, navigate, notify, refresh }) {
                       <Download size={16} />
                     </button>
                   </div>
-                ))}
+                ))}</PaginatedList>
               </>
             )}
             {tab === "versiones" && (
@@ -1777,7 +1244,7 @@ export default function EditorPage({ id, navigate, notify, refresh }) {
                     text="Guarda una versión para conservar el historial del documento."
                   />
                 )}
-                {versions.map((v) => (
+                <PaginatedList items={versions} label="versiones" resetKey={id} busy={versionsLoading}>{pageItems => pageItems.map((v) => (
                   <div key={v.id_version} className="recent-item">
                     <Clock3 size={15} color="#171717" />
                     <div className="meta">
@@ -1792,16 +1259,14 @@ export default function EditorPage({ id, navigate, notify, refresh }) {
                       <RotateCcw size={15} />
                     </button>
                   </div>
-                ))}
+                ))}</PaginatedList>
               </>
             )}
+
           </div>
-          <div className="notice">
-            Las descargas utilizan la última versión confirmada. Si editaste el
-            documento, presiona <strong>Guardar versión</strong> primero.
-          </div>
-        </aside>
-      </div>
+          <p className="hint">Guarda una versión antes de descargar el documento.</p>
+        </Modal>
+      )}
       {modal === "metadata" && (
         <Modal title="Detalles del documento" onClose={() => setModal(null)}>
           <div className="stack">

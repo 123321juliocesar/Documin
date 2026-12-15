@@ -29,6 +29,7 @@ import {
   Skeleton,
 } from "./UI.jsx";
 import TemplateSetupModal from "./TemplateSetupModal.jsx";
+import PaginatedList from "./PaginatedList.jsx";
 const emptyField = () => ({
   clave: "",
   etiqueta: "",
@@ -94,7 +95,8 @@ export default function AdminPanel({ notify, refresh }) {
     [refsError, setRefsError] = useState("");
   const loadController = useRef(null),
     templateController = useRef(null),
-    refsController = useRef(null);
+    refsController = useRef(null),
+    analysisController = useRef(null);
   async function load() {
     loadController.current?.abort();
     const controller = new AbortController();
@@ -136,6 +138,7 @@ export default function AdminPanel({ notify, refresh }) {
       loadController.current?.abort();
       templateController.current?.abort();
       refsController.current?.abort();
+      analysisController.current?.abort();
     };
   }, []);
   function updateTemplate(patch) {
@@ -208,6 +211,9 @@ export default function AdminPanel({ notify, refresh }) {
     }
   }
   function closeTemplateModal() {
+    analysisController.current?.abort();
+    analysisController.current = null;
+    setAnalyzing(false);
     templateController.current?.abort();
     refsController.current?.abort();
     setBusy(false);
@@ -236,6 +242,8 @@ export default function AdminPanel({ notify, refresh }) {
       if (controller.signal.aborted) return;
       const original = Array.isArray(files)
         ? files.find(
+            (file) => file.descripcion === "Archivo editable de la plantilla",
+          ) || files.find(
             (file) => file.descripcion === "Archivo original de la plantilla",
           )
         : null;
@@ -287,7 +295,7 @@ export default function AdminPanel({ notify, refresh }) {
   function templateFormat(file) {
     if (!file) return "docx";
     const extension = file?.name?.split(".").pop()?.toLowerCase();
-    return extension === "docx"
+    return ["doc", "docx"].includes(extension)
       ? "docx"
       : extension === "pdf"
         ? "pdf"
@@ -322,17 +330,22 @@ export default function AdminPanel({ notify, refresh }) {
     return true;
   }
   async function analyzeTemplate(file = templateFile) {
+    if (analysisController.current) return;
+    if (!file || typeof file.arrayBuffer !== "function") file = templateFile;
     if (!file) {
       notify("Adjunta un archivo original antes de analizarlo.", "error");
       return;
     }
+    const controller = new AbortController();
+    analysisController.current = controller;
     const form = new FormData();
     form.append("archivo", file);
     setAnalyzing(true);
     setBusy(true);
     setAnalysisError("");
     try {
-      const result = await api.analyzeTemplate(form);
+      const result = await api.analyzeTemplate(form, controller.signal);
+      if (controller.signal.aborted || analysisController.current !== controller) return;
       setTemplate((current) => ({
         ...current,
         estructura: {
@@ -357,32 +370,40 @@ export default function AdminPanel({ notify, refresh }) {
             .join(" "),
         );
     } catch (error) {
-      const message = formatAiQuotaError(error);
+      if (controller.signal.aborted || analysisController.current !== controller) return;
+      const message = error.code === "REQUEST_TIMEOUT"
+        ? "El análisis tardó demasiado. El archivo sigue seleccionado; vuelve a intentarlo."
+        : error.code === "NETWORK"
+          ? "Se interrumpió la conexión con el servidor durante el análisis. El archivo sigue seleccionado; verifica que el backend esté encendido y vuelve a intentarlo."
+          : formatAiQuotaError(error);
       setAnalysisError(message || "No se pudo analizar el archivo original.");
       notify(message, "error");
     } finally {
-      setAnalyzing(false);
-      setBusy(false);
+      if (analysisController.current === controller) {
+        analysisController.current = null;
+        setAnalyzing(false);
+        setBusy(false);
+      }
     }
+  }
+  function cancelAnalysis() {
+    const controller = analysisController.current;
+    if (!controller) return;
+    analysisController.current = null;
+    controller.abort();
+    setAnalyzing(false);
+    setBusy(false);
+    setAnalysisError("Análisis cancelado. El archivo sigue seleccionado y puedes volver a analizarlo.");
   }
   async function saveTemplate(e) {
     e.preventDefault();
-    if (
-      template.estructura.modo === "campos" &&
-      !template.estructura.campos.length
-    ) {
-      notify(
-        "No se detectaron campos editables. Vuelve a analizar el archivo o elige otra plantilla.",
-        "error",
-      );
-      return;
-    }
     if (!template.id_plantilla && !templateFile) {
       notify("Adjunta un archivo original para crear la plantilla.", "error");
       return;
     }
     if (
       template.estructura.modo === "campos" &&
+      template.estructura.campos.length > 0 &&
       !template.estructura.analisis_confirmado
     ) {
       notify(
@@ -443,14 +464,9 @@ export default function AdminPanel({ notify, refresh }) {
         form.append("archivo", templateFile);
         resultado = await api.newTemplate(form);
       }
-      const contenidoManual = data.estructura.contenido_base.trim().length > 0;
       const mensaje = template.id_plantilla
         ? "Plantilla actualizada."
-        : contenidoManual
-          ? "Plantilla publicada."
-          : resultado?.contenido_base_extraido
-            ? "Plantilla publicada; el texto del archivo se extrajo automáticamente."
-            : "Plantilla publicada con los campos y el diseño originales.";
+        : "Plantilla guardada con su archivo original.";
       notify(mensaje);
       setTemplateFile(null);
       closeTemplateModal();
@@ -628,7 +644,9 @@ export default function AdminPanel({ notify, refresh }) {
             </button>
           </div>
           {loaded.plantillas && (
-            <div className="card table-wrap" aria-busy={loading}>
+            <div className="card" aria-busy={loading}>
+              <PaginatedList items={templates.filter(t => t.nombre.toLowerCase().includes(search.toLowerCase()))} label="plantillas de administración" resetKey={search} busy={loading}>
+              {pageItems => <div className="table-wrap">
               <table className="data-table">
                 <thead>
                   <tr>
@@ -640,11 +658,7 @@ export default function AdminPanel({ notify, refresh }) {
                   </tr>
                 </thead>
                 <tbody>
-                  {templates
-                    .filter((t) =>
-                      t.nombre.toLowerCase().includes(search.toLowerCase()),
-                    )
-                    .map((t) => (
+                  {pageItems.map((t) => (
                       <tr key={t.id_plantilla}>
                         <td>
                           <strong>{t.nombre}</strong>
@@ -701,10 +715,12 @@ export default function AdminPanel({ notify, refresh }) {
                     ))}
                 </tbody>
               </table>
+              </div>}
+              </PaginatedList>
               {!templates.length && (
                 <Empty
                   title="Aún no tienes plantillas"
-                  text="Crea la primera plantilla, define sus campos y publícala."
+                  text="Carga un archivo original para agregar tu primera plantilla."
                   action={
                     <button className="btn btn-brand" onClick={openNew}>
                       Nueva plantilla
@@ -725,7 +741,9 @@ export default function AdminPanel({ notify, refresh }) {
             </button>
           </div>
           {loaded.tipos && (
-            <div className="card table-wrap" aria-busy={loading}>
+            <div className="card" aria-busy={loading}>
+              <PaginatedList items={types} label="tipos de documento" busy={loading}>
+              {pageItems => <div className="table-wrap">
               <table className="data-table">
                 <thead>
                   <tr>
@@ -736,7 +754,7 @@ export default function AdminPanel({ notify, refresh }) {
                   </tr>
                 </thead>
                 <tbody>
-                  {types.map((t) => (
+                  {pageItems.map((t) => (
                     <tr key={t.id_tipo_documento}>
                       <td>
                         <strong>{t.nombre}</strong>
@@ -767,6 +785,8 @@ export default function AdminPanel({ notify, refresh }) {
                   ))}
                 </tbody>
               </table>
+              </div>}
+              </PaginatedList>
               {!types.length && (
                 <Empty
                   icon={Tags}
@@ -792,7 +812,9 @@ export default function AdminPanel({ notify, refresh }) {
             <RequestError message={loadErrors.roles} onRetry={load} />
           )}{" "}
           {loaded.usuarios && (
-            <div className="card table-wrap" aria-busy={loading}>
+            <div className="card" aria-busy={loading}>
+              <PaginatedList items={users} label="usuarios" busy={loading}>
+              {pageItems => <div className="table-wrap">
               <table className="data-table">
                 <thead>
                   <tr>
@@ -804,7 +826,7 @@ export default function AdminPanel({ notify, refresh }) {
                   </tr>
                 </thead>
                 <tbody>
-                  {users.map((u) => (
+                  {pageItems.map((u) => (
                     <tr key={u.id_usuario}>
                       <td>
                         <strong>
@@ -861,6 +883,8 @@ export default function AdminPanel({ notify, refresh }) {
                   ))}
                 </tbody>
               </table>
+              </div>}
+              </PaginatedList>
               {!users.length && (
                 <Empty
                   icon={Users}
@@ -974,6 +998,7 @@ export default function AdminPanel({ notify, refresh }) {
           onRemoveField={removeField}
           onOriginalFile={setOriginalFile}
           onAnalyze={analyzeTemplate}
+          onCancelAnalysis={cancelAnalysis}
           onSubmit={saveTemplate}
           onClose={closeTemplateModal}
           onAddRef={addRef}
@@ -1047,7 +1072,7 @@ export default function AdminPanel({ notify, refresh }) {
                     id="template-original-file"
                     className="input"
                     type="file"
-                    accept=".pdf,.docx,.png,.jpg,.jpeg,.webp,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/png,image/jpeg,image/webp"
+                    accept=".pdf,.doc,.docx,.png,.jpg,.jpeg,.webp,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/png,image/jpeg,image/webp"
                     required
                     disabled={busy}
                     onChange={(e) =>
@@ -1509,7 +1534,7 @@ export default function AdminPanel({ notify, refresh }) {
                     <input
                       type="file"
                       hidden
-                      accept=".pdf,.docx,.txt"
+                      accept=".pdf,.doc,.docx,.txt"
                       disabled={busy || refsLoading}
                       onChange={(e) => {
                         addRef(e.target.files?.[0]);
@@ -1543,7 +1568,7 @@ export default function AdminPanel({ notify, refresh }) {
                   />
                 )}
                 {refs.length
-                  ? refs.map((f) => (
+                  ? <PaginatedList items={refs} label="referencias de la plantilla" resetKey={template.id_plantilla} busy={refsLoading}>{pageItems => pageItems.map((f) => (
                       <div className="recent-item" key={f.id_archivo}>
                         <FileText size={16} />
                         <div className="meta">
@@ -1562,7 +1587,7 @@ export default function AdminPanel({ notify, refresh }) {
                           <Download size={15} />
                         </button>
                       </div>
-                    ))
+                    ))}</PaginatedList>
                   : !refsLoading &&
                     !refsError && (
                       <p className="hint" style={{ margin: "12px 0 0" }}>

@@ -58,6 +58,7 @@ const env = {
   frontendUrl: (process.env.FRONTEND_URL || 'http://localhost:3002').replace(/\/$/, ''),
   jwtSecret: process.env.JWT_SECRET || '',
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || '1h',
+  recoveryHmacSecret: process.env.RECOVERY_HMAC_SECRET || '',
   db: {
     host: process.env.DB_HOST || '127.0.0.1',
     port: Number(process.env.DB_PORT || 3306),
@@ -78,6 +79,8 @@ const env = {
   openaiKey: process.env.OPENAI_API_KEY || '',
   openaiModel: process.env.OPENAI_MODEL || 'gpt-4.1-mini',
   aiDefaultProvider: (process.env.AI_DEFAULT_PROVIDER || 'gemini').trim().toLowerCase(),
+  aiRequestTimeoutMs: quotaLimit('AI_REQUEST_TIMEOUT_MS', 60000),
+  aiTemplateAnalysisTimeoutMs: quotaLimit('AI_TEMPLATE_ANALYSIS_TIMEOUT_MS', 45000),
   aiQuotaLimits: aiQuotaLimits(),
   smtp: {
     host: process.env.SMTP_HOST || '',
@@ -85,13 +88,14 @@ const env = {
     secure: process.env.SMTP_SECURE === 'true',
     user: process.env.SMTP_USER || '',
     pass: process.env.SMTP_PASSWORD || '',
-    from: process.env.MAIL_FROM || 'Documentos IA <no-reply@ejemplo.com>'
+    from: process.env.MAIL_FROM || (process.env.SMTP_USER ? `Documenta IA <${process.env.SMTP_USER}>` : '')
   },
   devEmailLog: process.env.DEV_EMAIL_LOG === 'true'
 };
 
 function validateEnv() {
   if (env.jwtSecret.length < 32 || env.jwtSecret.startsWith('CAMBIAR_')) throw new Error('Configura JWT_SECRET con al menos 32 caracteres en las variables de entorno');
+  if (env.recoveryHmacSecret && env.recoveryHmacSecret.length < 32) throw new Error('RECOVERY_HMAC_SECRET requiere al menos 32 caracteres');
   if (!['gemini', 'openai'].includes(env.aiDefaultProvider)) throw new Error('AI_DEFAULT_PROVIDER debe ser gemini u openai');
   if (!['local', 'netlify', 'cloudinary'].includes(env.storageDriver)) throw new Error('STORAGE_DRIVER inválido');
   if (env.storageDriver === 'netlify' && (!env.netlifySiteId || !env.netlifyToken)) {

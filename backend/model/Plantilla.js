@@ -66,9 +66,8 @@ const estructura = z.object({
   instrucciones_ia: z.string().max(20000).default('')
 }).strict()
   .refine(v => new Set(v.campos.map(c=>c.clave)).size === v.campos.length, 'Las claves de los campos no pueden repetirse')
-  .refine(v => v.modo !== 'campos' || v.analisis_confirmado, 'Confirma la revisión de los campos antes de publicar')
-  .refine(v => v.modo !== 'campos' || v.campos.every(c=>!c.requiere_confirmacion_visual||c.ubicacion_confirmada), 'Confirma visualmente las ubicaciones señaladas antes de publicar')
-  .refine(v => v.modo !== 'campos' || v.campos.length > 0, 'La plantilla debe tener al menos un campo editable');
+  .refine(v => v.modo !== 'campos' || !v.campos.length || v.analisis_confirmado, 'Confirma la revisión de los campos antes de publicar')
+  .refine(v => v.modo !== 'campos' || v.campos.every(c=>!c.requiere_confirmacion_visual||c.ubicacion_confirmada), 'Confirma visualmente las ubicaciones señaladas antes de publicar');
 const crear = z.object({ id_tipo_documento: z.number().int().positive(), nombre: z.string().trim().min(3).max(150), descripcion: z.string().max(10000).nullable().optional(), estructura }).strict();
 const editar = z.object({ nombre: z.string().trim().min(3).max(150).optional(), descripcion: z.string().max(10000).nullable().optional(), id_tipo_documento: z.number().int().positive().optional(), estructura: estructura.optional(), estado: z.enum(['activa','inactiva']).optional() }).strict().refine(v => Object.keys(v).length > 0);
 const analizar = z.object({ provider: z.enum(['gemini','openai']).optional() }).strict();

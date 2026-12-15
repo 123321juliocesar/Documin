@@ -14,6 +14,7 @@ const locale = Astro.currentLocale || 'es';
 <!doctype html>
 <html lang={locale} data-locale={locale}>
   <head>
+    {privatePage && <meta name="referrer" content="no-referrer" />}
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#ffffff" />
@@ -83,7 +84,7 @@ const locale = Astro.currentLocale || 'es';
   </head>
   <body>
     <a href="#contenido-principal" class="skip-link">Saltar al contenido principal</a>
-    <slot />
+    <div id="accessibility-controls" class="accessibility-controls" role="group" aria-label="Idioma y accesibilidad">
     <button
       id="voice-navigation"
       class="voice-navigation"
@@ -103,6 +104,8 @@ const locale = Astro.currentLocale || 'es';
       <span class="sr-only" aria-live="polite" data-locale-status></span>
     </fieldset>
     <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Cambiar a modo oscuro" title="Cambiar a modo oscuro" aria-pressed="false">☾</button>
+    </div>
+    <slot />
     <script is:inline>
       (() => {
         const button = document.getElementById('theme-toggle');

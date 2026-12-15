@@ -26,7 +26,7 @@ POST {{base}}/api/auth/correo-alternativo
 Authorization: Bearer {{token}}
 Content-Type: application/json
 
-{"correo":"alternativo@ejemplo.com"}
+{"correo":"alternativo@ejemplo.com","passwordActual":"Segura1234!"}
 
 ### Verificar correo alternativo con token del email
 POST {{base}}/api/auth/verificar-correo-alternativo
@@ -34,17 +34,23 @@ Content-Type: application/json
 
 {"token":"PEGA_EL_TOKEN_HEX_64"}
 
-### Solicitar recuperación por correo principal o alternativo verificado
+### Solicitar código al correo de respaldo verificado
 POST {{base}}/api/auth/olvide-password
 Content-Type: application/json
 
 {"correo":"alternativo@ejemplo.com"}
 
-### Restablecer contraseña con token enviado por correo
+### Verificar los seis dígitos recibidos por correo
+POST {{base}}/api/auth/verificar-codigo-recuperacion
+Content-Type: application/json
+
+{"solicitud":"PEGA_LA_SOLICITUD_HEX_64","codigo":"012345"}
+
+### Restablecer contraseña con el token devuelto al verificar el código
 POST {{base}}/api/auth/restablecer-password
 Content-Type: application/json
 
-{"token":"PEGA_EL_TOKEN_HEX_64","passwordNueva":"OtraClaveSegura123!"}
+{"token":"PEGA_EL_TOKEN_HEX_64","passwordNueva":"OtraClaveSegura123!","passwordConfirmacion":"OtraClaveSegura123!"}
 
 ### Crear plantilla (admin)
 POST {{base}}/api/plantillas

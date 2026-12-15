@@ -413,3 +413,84 @@ test('rechaza cambios conversacionales a claves no autorizadas sin usar otro pro
     error => error.code === 'UNAUTHORIZED_TEMPLATE_FIELD',
   );
 });
+
+
+test('interrumpe el análisis por tiempo y cancela la conexión del proveedor sin reintentar', async t => {
+  const oldKey = env.geminiKey, oldTimeout = env.aiTemplateAnalysisTimeoutMs;
+  env.geminiKey = 'test-key';
+  env.aiTemplateAnalysisTimeoutMs = 25;
+  t.after(() => { env.geminiKey = oldKey; env.aiTemplateAnalysisTimeoutMs = oldTimeout; });
+  const reservations = stubQuota(t);
+  let receivedSignal, calls = 0, usageCalls = 0;
+  stub(t, Gemini, 'request', ({ signal, timeoutMs }) => {
+    calls++; receivedSignal = signal; assert.equal(timeoutMs, 25);
+    return new Promise((resolve, reject) => signal.addEventListener('abort', () => reject(new DOMException('Interrumpido', 'AbortError')), { once: true }));
+  });
+  stub(t, OpenAI, 'request', async () => { throw new Error('No debe cambiar de proveedor'); });
+  stub(t, AIUsage, 'registrar', async () => { usageCalls++; });
+  await assert.rejects(AI.execute({ provider: 'gemini', operation: 'template_analysis', userId: 7, messages: [], systemInstruction: 'analiza' }), error => error.status === 504 && error.code === 'AI_PROVIDER_TIMEOUT');
+  assert.equal(receivedSignal.aborted, true);
+  assert.equal(calls, 1); assert.equal(reservations.length, 1); assert.equal(usageCalls, 0);
+});
+
+test('el chat, la generación y la edición cancelan consultas que exceden el tiempo máximo', async t => {
+  const oldKey = env.openaiKey, oldTimeout = env.aiRequestTimeoutMs;
+  env.openaiKey = 'test-key'; env.aiRequestTimeoutMs = 25;
+  t.after(() => { env.openaiKey = oldKey; env.aiRequestTimeoutMs = oldTimeout; });
+  const reservations = stubQuota(t);
+  let calls = 0, usageCalls = 0;
+  stub(t, OpenAI, 'request', ({ signal, timeoutMs }) => {
+    calls++;
+    assert.equal(timeoutMs, 25);
+    return new Promise((resolve, reject) => signal.addEventListener('abort', () => reject(new DOMException('Interrumpido', 'AbortError')), { once: true }));
+  });
+  stub(t, AIUsage, 'registrar', async () => { usageCalls++; });
+  stub(t, Gemini, 'request', async () => { throw new Error('No debe cambiar de proveedor'); });
+  for (const operation of ['chat', 'document_generation', 'field_generation', 'document_conversation']) {
+    await assert.rejects(AI.execute({ provider: 'openai', operation, userId: 7, messages: [] }), error => error.status === 504 && error.code === 'AI_PROVIDER_TIMEOUT');
+  }
+  assert.equal(calls, 4);
+  assert.equal(reservations.length, 4);
+  assert.equal(usageCalls, 0);
+});
+
+test('identifica la indisponibilidad del proveedor sin cambiarlo ni reintentar', async t => {
+  const oldKey = env.geminiKey; env.geminiKey = 'test-key';
+  t.after(() => { env.geminiKey = oldKey; });
+  stubQuota(t);
+  let calls = 0;
+  stub(t, Gemini, 'request', async () => { calls++; throw Object.assign(new Error('Service Unavailable'), { status: 503 }); });
+  stub(t, OpenAI, 'request', async () => { throw new Error('No debe cambiar de proveedor'); });
+  stub(t, console, 'error', () => {});
+  await assert.rejects(AI.execute({ provider: 'gemini', operation: 'chat', userId: 7, messages: [] }), error => error.status === 503 && error.code === 'AI_PROVIDER_UNAVAILABLE');
+  assert.equal(calls, 1);
+});
+
+test('una solicitud ya cancelada no reserva cuota ni contacta al proveedor', async t => {
+  const oldKey = env.geminiKey; env.geminiKey = 'test-key';
+  t.after(() => { env.geminiKey = oldKey; });
+  const reservations = stubQuota(t);
+  const controller = new AbortController(); controller.abort();
+  stub(t, Gemini, 'request', async () => { throw new Error('No debe contactar al proveedor'); });
+  await assert.rejects(AI.execute({ provider: 'gemini', operation: 'template_analysis', userId: 7, messages: [], signal: controller.signal }), error => error.code === 'AI_REQUEST_CANCELLED');
+  assert.equal(reservations.length, 0);
+});
+
+test('cancela el análisis en curso cuando el navegador cierra la petición', async t => {
+  const { getEventListeners } = require('node:events');
+  const oldKey = env.geminiKey; env.geminiKey = 'test-key';
+  t.after(() => { env.geminiKey = oldKey; });
+  stubQuota(t);
+  const controller = new AbortController();
+  let ready; const started = new Promise(resolve => { ready = resolve; });
+  let receivedSignal;
+  stub(t, Gemini, 'request', ({ signal }) => {
+    receivedSignal = signal; ready();
+    return new Promise((resolve, reject) => signal.addEventListener('abort', () => reject(new DOMException('Interrumpido', 'AbortError')), { once: true }));
+  });
+  const pending = AI.execute({ provider: 'gemini', operation: 'template_analysis', userId: 7, messages: [], signal: controller.signal });
+  const rejected = assert.rejects(pending, error => error.code === 'AI_REQUEST_CANCELLED');
+  await started; controller.abort(); await rejected;
+  assert.equal(receivedSignal.aborted, true);
+  assert.equal(getEventListeners(controller.signal, 'abort').length, 0);
+});

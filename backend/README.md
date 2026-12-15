@@ -94,7 +94,7 @@ CLOUDINARY_API_KEY=tu-api-key
 CLOUDINARY_API_SECRET=tu-api-secret
 ```
 
-Al crear una plantilla, se requiere un archivo original PDF o DOCX. Si `estructura.contenido_base` está vacío, el backend extrae su texto con `pdf-parse` o `mammoth`; si el resultado sigue vacío, rechaza la plantilla y solicita completar el contenido base. Los PDF escaneados sin capa de texto requieren texto manual (no se aplica OCR). La estructura JSON y el archivo original se guardan como recursos `raw` **privados** en Cloudinary. MySQL conserva `secure_url`, `public_id`, `resource_type`, `delivery_type` y el tamaño; `archivos_referencia` mantiene además el MIME. El `public_id` de archivos raw conserva su extensión, por ejemplo `.docx`. Las descargas se realizan en el backend con URL firmada de corta duración y bytes binarios; las claves y URLs internas no se devuelven a Astro ni a Gemini.
+Una plantilla nueva se guarda con nombre, tipo y original DOCX, PDF o imagen JPEG/PNG/WEBP (máximo 8 MB), sin análisis obligatorio. Con `modo: "campos"`, `campos: []` y `analisis_confirmado: false`, se valida el archivo y se conserva sin extraer texto ni llamar a IA; también admite PDF escaneado e imagen. El modo `legacy` de plantillas anteriores mantiene su extracción de texto. La estructura JSON y el original se guardan como recursos `raw` privados en Cloudinary; MySQL conserva las referencias y metadatos. Las descargas usan URL firmada de corta duración y bytes binarios; las credenciales y URLs internas no se entregan al navegador ni a la IA.
 
 Para una base existente, aplica una sola vez `database/migrations/20261202_cloudinary_asset_metadata.sql` después de respaldarla. Después de desplegar el código y configurar Cloudinary, copia los assets existentes del tipo público `upload` al tipo privado:
 
@@ -104,15 +104,15 @@ npm run migrate:cloudinary-private -- --apply
 
 La migración requiere `STORAGE_DRIVER=cloudinary` y las credenciales de Cloudinary en el backend. Las cargas nuevas ya son privadas; la migración de base de datos no cambia por sí sola el nivel de acceso de los assets históricos.
 
-Al generar una exportación DOCX desde una plantilla DOCX, se conserva el documento original y se sustituyen sus marcadores con Docxtemplater/PizZip. `{contenido}` inserta el texto generado y `{clave_del_campo}` inserta un campo, por ejemplo `{nombre_cliente}`. Si falta `{contenido}`, se agrega al final del documento exportado; si la plantilla está dañada o no se puede procesar, se descarga un Word básico con el título y el texto generado. El original almacenado no se modifica y la plantilla no bloquea la descarga. La exportación PDF mantiene su flujo PDF actual.
+En plantillas de modo `campos`, la exportación DOCX modifica únicamente los fragmentos XML localizados de una copia del original; no agrega un párrafo `{contenido}` ni reconstruye el documento. Un campo sin valor conserva el texto o marcador original. PDF se completa sobre sus páginas y las imágenes se conservan como fondo del PDF exportado. Si una ubicación no es segura o el valor no cabe, se solicita corregirla; no se sustituye por un documento genérico. El exportador `legacy` de documentos anteriores conserva su flujo con Docxtemplater/PizZip.
 
 ### Plantillas inteligentes con campos estructurados
 
-Para las plantillas nuevas, el formulario solicita únicamente nombre, tipo de documento y archivo DOCX, PDF o imagen JPEG/PNG/WEBP. El administrador puede corregir y quitar campos detectados, o agregar uno indicando su nombre y significado. Para ubicarlo, selecciona el texto en DOCX o marca el área editable arrastrando sobre la vista previa de PDF/imagen; las claves y coordenadas se generan internamente. DOCX se analiza por parte XML, párrafo, tabla, fila, celda, fragmentos y contexto; se normalizan espacios y saltos para localizar texto dividido entre runs sin cambiar el original. Las coincidencias repetidas se resuelven por ubicación y contexto, nunca por orden ni por reemplazo global. Si el análisis no puede desambiguar de forma segura, el administrador puede seleccionar visualmente el texto correspondiente; si la ubicación sigue siendo ambigua, no se publica. Al editar una plantilla existente, el original privado se carga para mostrar la misma vista previa. MySQL guarda la estructura de campos y Cloudinary conserva el original. Aplica una sola vez `database/migrations/20261211_template_structured_fields.sql` a la base existente, después de respaldarla y antes de desplegar esta funcionalidad.
+El administrador puede guardar directamente nombre, tipo y original, sin campos ni análisis confirmado. Analizar antes de guardar es opcional. Si decide detectar o agregar campos, revisa sus nombres, significado y ubicaciones antes de guardarlos: selecciona texto en DOCX o marca el área en PDF/imagen. Las coincidencias repetidas se resuelven por parte XML, párrafo, tabla, celda y contexto; una ubicación ambigua requiere selección manual. Al editar una plantilla, se muestra el mismo original privado. La migración `database/migrations/20261211_template_structured_fields.sql` se aplica una sola vez a bases existentes antes del despliegue; el esquema nuevo ya la incluye.
 
-Al crear un borrador, el usuario puede seleccionar el proveedor configurado y pedir valores JSON solo para campos autorizados que sigan vacíos. La respuesta se valida contra el esquema; no se reescribe el documento ni se sustituyen valores ya ingresados. Los campos obligatorios pendientes se dejan para que el usuario los complete, y los límites de longitud y desbordamiento se validan antes de renderizar. DOCX se procesa en una copia con Docxtemplater/PizZip; PDF con pdf-lib; imágenes se colocan como fondo en un PDF. La vista previa se genera desde el borrador y la exportación final requiere guardar una versión. El endpoint de análisis es `POST /api/plantillas/analizar`; la vista previa es `GET /api/documentos/:id/preview?formato=pdf|docx`.
+Al crear un borrador, se reconocen de forma determinista marcadores DOCX y campos de formulario PDF. Si no se obtienen campos, el primer rellenado o cambio conversacional prepara el esquema con el proveedor de IA seleccionado y valida las ubicaciones antes de modificar valores. La IA devuelve únicamente valores JSON para campos autorizados; no reescribe la plantilla ni sustituye datos ya ingresados. Los campos sin valor conservan su contenido original, y los obligatorios pendientes impiden la exportación final. La vista previa usa una copia del borrador; DOCX se completa mediante edición XML localizada, PDF con pdf-lib e imágenes como fondo PDF. Las ubicaciones dudosas y los valores que desbordan solicitan corrección. El análisis opcional del administrador sigue disponible en `POST /api/plantillas/analizar`; la vista previa es `GET /api/documentos/:id/preview?formato=pdf|docx`.
 
-El editor también expone `POST /api/documentos/:id/conversacion`: toma el proveedor seleccionado, conserva hasta 12 mensajes en el borrador y modifica únicamente campos autorizados o fragmentos de texto existentes que coincidan de forma única. Los cambios conversacionales y la generación guardan hasta cinco snapshots para deshacer; los autoguardados manuales invalidan esos snapshots. La vista previa admite campos pendientes, pero la exportación final sigue exigiendo los campos obligatorios.
+El editor también expone `POST /api/documentos/:id/conversacion`: en documentos basados en plantilla modifica únicamente los valores autorizados sobre el original; las ediciones exactas de texto libre se reservan para documentos sin plantilla. Conserva hasta 12 mensajes y hasta cinco snapshots de generación o cambios conversacionales para deshacer; los autoguardados manuales invalidan esos snapshots. La vista previa admite campos pendientes y la exportación final exige completar los obligatorios.
 
 Los adjuntos y borradores nuevos se guardan en Cloudinary con acceso privado. Para no romper documentos creados antes de este cambio, la lectura de borradores también intenta el delivery `upload` legado si los tipos `private` y `authenticated` devuelven 404. Esto conserva la descarga desde la aplicación, pero no cambia la privacidad de esos assets antiguos. Las fotos de perfil se cargan como imágenes y su URL segura de Cloudinary se guarda en MySQL; el perfil la devuelve en `foto_perfil_url` y `/api/usuarios/me/foto` redirige a esa URL. Al cambiar desde otro driver, los archivos preexistentes no se migran automáticamente.
 
@@ -122,6 +122,7 @@ El backend lee estas variables únicamente desde el `.env` de la raíz en desarr
 
 ```ini
 AI_DEFAULT_PROVIDER=gemini
+AI_REQUEST_TIMEOUT_MS=60000
 GEMINI_API_KEY=coloca-tu-api-key
 GEMINI_MODEL=gemini-3-flash-preview
 OPENAI_API_KEY=
@@ -129,6 +130,10 @@ OPENAI_MODEL=gpt-4.1-mini
 ```
 
 `AI_DEFAULT_PROVIDER` acepta `gemini` u `openai` y por defecto es `gemini`. En el editor se puede elegir un proveedor configurado; el chat usa el predeterminado del backend. `AIService` valida y enruta cada solicitud a un único adaptador, sin reintentar con el otro proveedor. Gemini y OpenAI reciben el contenido del borrador y hasta tres referencias PDF, DOCX o TXT; los DOCX y TXT se procesan como texto y los PDF se envían como archivos. `ai_usage` conserva proveedor, modelo y tokens de las respuestas; `ai_quota_requests` registra cada intento una sola vez para aplicar límites internos, incluso si el proveedor falla. Las claves de idempotencia impiden repetir el mismo intento. El texto y los archivos de referencia se tratan como datos no confiables y no pueden reemplazar las instrucciones del servidor.
+
+Las consultas de chat, generación y edición se cancelan después de `AI_REQUEST_TIMEOUT_MS` (60 segundos por defecto). El análisis usa `AI_TEMPLATE_ANALYSIS_TIMEOUT_MS` (45 segundos). El navegador limita esas esperas a 90 y 65 segundos respectivamente; mantén los tiempos del backend por debajo de esos valores. Cada consulta hace un solo intento. Una respuesta HTTP 503 del proveedor se informa como indisponibilidad temporal, y un 429 como cuota real del proveedor.
+
+La conversación y el botón Generar con IA en un Word sin campos configurados escanean el archivo completo: cuerpo, tablas, encabezados, pies y notas. Reconocen puntos continuos o separados, elipsis, líneas y marcadores con llaves, incluso cuando Word los divide entre fragmentos de formato. Envían la parte, el párrafo y el índice de cada espacio en una sola consulta; la IA aporta valores y el servidor reemplaza exactamente esos espacios. No se necesita pedir a la IA que adivine anclas o coordenadas. Se conservan el texto fijo, las ediciones manuales, las firmas y los espacios cuyos datos no se hayan proporcionado. Los cambios se pueden deshacer desde el editor. Si el navegador cancela la petición, también se cancela la consulta de IA y no se guarda su resultado.
 
 Los límites se cuentan en ventanas móviles de una hora y 24 horas, por usuario y proveedor. Los valores predeterminados son 20 solicitudes por hora y 100 por día para usuarios, y 100 por hora y 500 por día para administradores. Se configuran en el único `.env` de la raíz:
 
@@ -159,18 +164,9 @@ FRONTEND_URL=http://localhost:3002
 
 **Gmail:** normalmente necesitas contraseña de aplicación (si la cuenta y sus políticas lo permiten) o un proveedor transaccional. Nunca uses la contraseña normal de tu cuenta Gmail como credencial de aplicación ni subas `.env` a GitHub.
 
-Para probar **solo en desarrollo** sin SMTP, establece `DEV_EMAIL_LOG=true`. Los enlaces aparecen en consola; nunca actives esta opción en producción.
+La recuperación utiliza ahora un código de seis dígitos enviado al respaldo verificado, con HMAC, tres intentos, caducidad, reenvío y revocación de sesiones. No se imprimen códigos ni enlaces en desarrollo.
 
-### Recuperación segura con correo alternativo
-
-1. El usuario inicia sesión y llama a `POST /api/auth/correo-alternativo` con `{"correo":"alternativo@ejemplo.com"}`.
-2. El servidor guarda ese correo **sin verificar**, crea un token aleatorio y envía el enlace `/verificar-correo-recuperacion?token=...` del frontend.
-3. La página Astro recoge el token y llama a `POST /api/auth/verificar-correo-alternativo` con `{ "token": "..." }`.
-4. Una vez verificado, el usuario puede solicitar `POST /api/auth/olvide-password` escribiendo su correo principal **o el alternativo previamente verificado**.
-5. Astro muestra el enlace recibido y envía `POST /api/auth/restablecer-password` con `{"token":"...","passwordNueva":"..."}`.
-6. El token se guarda **solo como SHA-256**, dura 15 minutos (verificación alternativa 30 minutos) y es de un solo uso.
-
-El servidor siempre responde genéricamente a la solicitud de recuperación (no dice si el correo existe). Conviene añadir HTTPS, monitoreo, bloqueo por cuenta y revocación de JWT para producción. Los JWT actuales duran 1 hora; **este esquema no permite revocación inmediata de JWT emitidos previamente** sin tabla/columna adicional.
+Consulta la [guía completa de recuperación](docs/password-recovery.md) para migraciones, configuración SMTP, API y pruebas.
 
 ## 6. API completa
 
@@ -182,7 +178,8 @@ Las rutas que requieren inicio de sesión deben enviar `Authorization: Bearer TO
 | POST | `/api/auth/login` | Público | Iniciar sesión, obtener JWT |
 | POST | `/api/auth/correo-alternativo` | Autenticado | Registrar alternativo pendiente |
 | POST | `/api/auth/verificar-correo-alternativo` | Público con token | Confirmar alternativo |
-| POST | `/api/auth/olvide-password` | Público | Enviar enlace (correo existente) |
+| POST | `/api/auth/olvide-password` | Público | Enviar código al respaldo verificado |
+| POST | `/api/auth/verificar-codigo-recuperacion` | Público con solicitud | Verificar seis dígitos y autorizar el cambio |
 | POST | `/api/auth/restablecer-password` | Público con token | Nueva contraseña |
 | GET | `/api/usuarios/me` | Autenticado | Consultar perfil |
 | PATCH | `/api/usuarios/me` | Autenticado | Editar nombres y apellidos |
@@ -232,34 +229,28 @@ Las rutas que requieren inicio de sesión deben enviar `Authorization: Bearer TO
 
 ### Crear plantilla (admin)
 
-`POST /api/plantillas`:
+`POST /api/plantillas` usa `multipart/form-data`: envía el original en `archivo` y el siguiente JSON serializado en `datos`. No necesita una llamada previa a `/analizar`.
 
 ```json
 {
   "id_tipo_documento": 1,
   "nombre": "Contrato de alquiler",
-  "descripcion": "Contrato de vivienda",
   "estructura": {
-    "campos": [
-      {"clave":"arrendador","etiqueta":"Nombre del arrendador","tipo":"texto","obligatorio":true},
-      {"clave":"arrendatario","etiqueta":"Nombre del arrendatario","tipo":"texto","obligatorio":true},
-      {"clave":"monto","etiqueta":"Monto mensual","tipo":"moneda","obligatorio":true},
-      {"clave":"fecha_inicio","etiqueta":"Fecha de inicio","tipo":"fecha","obligatorio":true}
-    ],
-    "contenido_base": "CONTRATO DE ARRENDAMIENTO...",
-    "instrucciones_ia": "Redactar en español formal sin inventar datos."
+    "modo": "campos",
+    "campos": [],
+    "analisis_confirmado": false,
+    "contenido_base": ""
   }
 }
 ```
 
-**Los campos diferentes se guardan dentro del Blob JSON**, no en una tabla `campos_plantilla`.
-Si `contenido_base` se envía vacío, se extrae el texto del PDF/DOCX adjunto para usarlo como contenido inicial; en un PDF escaneado, pega el texto en ese campo.
+La definición se guarda en JSON y en `plantillas.definicion_campos`; no hay una tabla `campos_plantilla`. Los campos pueden identificarse al usar la plantilla. Si el administrador los define antes, debe proporcionar y revisar sus ubicaciones.
 
 ### Iniciar documento y autoguardar
 
 `POST /api/documentos` con `{"id_plantilla":1,"nombre":"Mi contrato","descripcion":"Alquiler de departamento"}` crea borrador con `contenido.revision=0` y `formData={}`.
 
-`PUT /api/documentos/1/autoguardado`:
+`PUT /api/documentos/1/autoguardado`: este ejemplo supone que el borrador ya tiene las cuatro claves indicadas. Si aún no hay campos identificados, envía `formData: {}` y usa `contexto` para indicar qué debe rellenar el agente.
 
 ```json
 {
@@ -277,7 +268,7 @@ Si `contenido_base` se envía vacío, se extrae el texto del PDF/DOCX adjunto pa
 
 La respuesta devuelve `revision=1`. Para el siguiente autoguardado manda la revisión actual; si otro cambio ocurrió en paralelo, se devuelve **409 `REVISION_CONFLICT`** y debes refrescar/combinar, en lugar de perder datos. Recomiendo autoguardar con *debounce* de 1–3 segundos y también al salir de un campo, NO por tecla.
 
-`POST /api/documentos/1/generar-ia` genera texto y lo guarda como borrador. `POST /api/documentos/1/guardar` crea la primera versión. Después `GET /api/documentos/1/exportar?formato=pdf` entrega un PDF. Para volver a editar, basta abrir el documento y realizar otro autoguardado: el backend conserva la versión anterior.
+`POST /api/documentos/1/generar-ia` completa valores de campos cuando el borrador parte de una plantilla; si aún no tiene campos, primero los identifica y valida. En documentos sin plantilla puede generar texto libre. `POST /api/documentos/1/guardar` crea una versión confirmada y `/exportar?formato=pdf|docx` descarga la copia completada en los formatos admitidos. El autoguardado posterior conserva la versión anterior.
 
 ### Formatos y límites
 
@@ -285,7 +276,7 @@ La respuesta devuelve `revision=1`. Para el siguiente autoguardado manda la revi
 - Referencias: PDF, DOCX o TXT, máximo **8 MB** por archivo.
 - Foto: JPEG, PNG o WEBP, máximo **3 MB**.
 - Gemini u OpenAI usan hasta 3 referencias por petición (máximo 12 MB en conjunto); no se garantiza fidelidad legal o visual de la plantilla.
-- El PDF conserva el flujo de exportación existente. Un DOCX creado sin plantilla de origen es genérico; cuando se parte de una plantilla DOCX, se preserva su estructura y formato al reemplazar los marcadores, aunque plantillas complejas requieren validación visual.
+- Las plantillas se completan sobre una copia del original y solo en ubicaciones validadas. DOCX con anclas ambiguas o valores que desbordan requiere intervención; no se garantiza un rellenado automático de cualquier archivo. Los documentos sin plantilla conservan el exportador de texto libre.
 - MySQL guarda **metadatos y claves** de los Blobs, además de consumo de tokens por proveedor/modelo; no almacena binarios ni el historial de prompts y respuestas.
 
 ## 8. Pruebas y límites de esta entrega
@@ -300,8 +291,8 @@ npm test
 - Para pruebas de integración reales debes configurar MySQL, el proveedor de almacenamiento elegido (Netlify o Cloudinary), SMTP y al menos un proveedor de IA. No se probó una conexión real a esas cuentas.
 - Netlify Blobs y MySQL no comparten transacciones ACID. Se intentan compensaciones en errores de escritura, pero en producción se recomienda un trabajo periódico de limpieza de Blobs huérfanos y copias de seguridad.
 - El mecanismo de roles es básico (`Administrador`/`Usuario`) y no implementa permisos adicionales por organización.
-- La interfaz web de recuperación de contraseña debe implementarse en Astro usando las rutas indicadas.
-- Las plantillas extraen texto de PDF y DOCX; los PDF escaneados no incluyen texto extraíble. Para producción incorpora antivirus, detección avanzada de archivos y límites por usuario.
+- La interfaz web de recuperación está integrada en Astro/React. Las pruebas MySQL crean una cuenta temporal y la eliminan al finalizar; el envío real exige configurar SMTP.
+- Guardar originales de modo `campos` sin campos no requiere extracción de texto ni OCR. Un PDF escaneado o imagen puede necesitar identificar y revisar sus áreas al rellenarlo; una ubicación incierta se corrige manualmente. Para producción incorpora antivirus y límites por usuario.
 - Los límites internos de solicitudes de IA se persisten en MySQL y coordinan instancias mediante bloqueos consultivos; no representan una cuota económica de OpenAI o Gemini ni sustituyen las alertas de gasto y límites configurados en esas plataformas.
 
 ### Fuentes oficiales
@@ -310,3 +301,21 @@ npm test
 - Gemini API: https://ai.google.dev/gemini-api/docs/document-processing
 - OpenAI API: https://developers.openai.com/api/docs/guides/text
 - Express 5: https://expressjs.com/en/5x/guide/error-handling/
+
+### Tiempo de análisis de plantillas
+
+`AI_TEMPLATE_ANALYSIS_TIMEOUT_MS` limita la llamada de análisis a 45000 ms por defecto. Al superar ese tiempo, el backend cancela su conexión al proveedor y devuelve `504 AI_PROVIDER_TIMEOUT`; no reintenta ni cambia de proveedor. Si se cancela el análisis o se cierra el formulario, también se interrumpe la conexión HTTP al proveedor. El proveedor puede haber comenzado a procesar la solicitud antes de la cancelación. Este límite solo afecta al análisis de plantillas.
+
+### Compatibilidad de Word y Google Docs
+
+La importación admite `.docx` (también exportados por Google Docs) y `.doc` binario. Para `.doc`, se conserva el archivo original y una referencia adicional `Archivo editable de la plantilla` en `.docx`; el editor, el relleno y la exportación usan esa copia. La conversión no utiliza IA. Docker incluye LibreOffice. En Windows se detecta LibreOffice y, si no existe, se usa una instancia oculta e independiente de Word instalado. `LIBREOFFICE_PATH` permite indicar la ruta de soffice. La conversión tiene un límite de 60 segundos; si falta el motor o el archivo está protegido, se devuelve un error específico.
+
+Prueba opcional de conversión real en Windows: `$env:RUN_WORD_CONVERSION_TEST='true'; node --test tests/conversionWord.test.js`. Las pruebas normales simulan el motor y no requieren Office.
+
+### Escritura directa sobre Word
+
+`GET /api/documentos/:id/editor` requiere propiedad del documento y devuelve la copia DOCX actual en `base64`, su `mimeType`, `revision` y el manifiesto `paragraphs` (`parte`, `parrafo`, `texto`, `editable`). La respuesta no se almacena en caché.
+
+El autoguardado admite `manualEdits: [{ parte: "word/document.xml", parrafo: 0, antes: "Texto base", despues: "Texto corregido" }]`. El texto base debe coincidir con el párrafo de la copia completada; los índices incluyen párrafos vacíos y tablas. Omitir `manualEdits` conserva las ediciones existentes; enviar `[]` las elimina del borrador. Se validan límites y destinos y se parchea únicamente el texto XML afectado, incluidos tabuladores y saltos, conservando las demás partes. Las ediciones se incluyen en versiones, restauración, vista previa y exportación. No requiere migración SQL.
+
+La IA sigue restringida a campos autorizados. Si intenta modificar un campo del mismo párrafo que una edición manual efectiva, recibe `409 MANUAL_FIELD_CONFLICT`; un texto base desactualizado produce `409 MANUAL_EDIT_TARGET_CHANGED`. El borrador permanece disponible para resolverlo sin perder el texto manual.

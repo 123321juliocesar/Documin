@@ -21,7 +21,7 @@ function validarContenido(estructura,{permitirVacia=false}={}){
   if(pendiente)throw new HttpError(422,'Confirma visualmente la ubicación de los campos señalados antes de publicar','TEMPLATE_LOCATION_CONFIRMATION_REQUIRED',{clave:pendiente.clave});
  }
  const resultado=Plantilla.estructura.safeParse(estructura);
- if(!resultado.success||(!permitirVacia&&!resultado.data.contenido_base.trim()&&!resultado.data.campos.length)){
+ if(!resultado.success||(!permitirVacia&&resultado.data.modo!=='campos'&&!resultado.data.contenido_base.trim()&&!resultado.data.campos.length)){
   throw new HttpError(503,'La plantilla no contiene texto ni campos válidos para completar','INVALID_TEMPLATE_CONTENT');
  }
  return resultado.data;
@@ -133,7 +133,8 @@ async function leer(id,admin){
  if(!estructura)throw new HttpError(503,'Contenido de plantilla no disponible','BLOB_MISSING');
  return {...plantillaPublica(p),estructura:validarContenido(estructura)};
 }
-async function analizar(file,provider,userId,userRole,requestId){
+async function analizar(file,provider,userId,userRole,requestId,{signal}={}){
+ if(validarDocumento(file).extension==='doc')file=await require('./ConversionWordService').convertir(file,{signal});
  const {tipoMime,extension}=validarDocumento(file);
  if(!['pdf','docx','jpg','jpeg','png','webp'].includes(extension))throw new HttpError(400,'La plantilla debe ser DOCX, PDF o una imagen JPEG, PNG o WEBP','INVALID_TEMPLATE_FILE');
  let textoDocumento='';
@@ -153,6 +154,7 @@ async function analizar(file,provider,userId,userRole,requestId){
   file:{buffer:file.buffer,nombre:file.originalname,tipo_mime:tipoMime},
   textoDocumento,
   docxStructure,
+  signal,
  });
  const formato=tipoFuente(extension);
  let campos=resultado.campos.map(field=>({
@@ -183,17 +185,22 @@ async function analizar(file,provider,userId,userRole,requestId){
  };
 }
 async function crear(data,usuario,file){
+ const archivoOriginal=file;
+ const validacionOriginal=validarDocumento(file);
+ if(validacionOriginal.extension==='doc')file=await require('./ConversionWordService').convertir(file);
  const {tipoMime,extension}=validarDocumento(file);
  if(!['pdf','docx','jpg','jpeg','png','webp'].includes(extension))throw new HttpError(400,'La plantilla debe ser DOCX, PDF o una imagen JPEG, PNG o WEBP','INVALID_TEMPLATE_FILE');
+ if(file.buffer.length>8*1024*1024)throw new HttpError(413,'El archivo no debe superar los 8 MB','FILE_TOO_LARGE');
  const definicion=validarContenido(data.estructura,{permitirVacia:true});
- if(definicion.modo==='campos'&&extension==='docx'){
+ const originalSinCampos=definicion.modo==='campos'&&!definicion.campos.length;
+ if(definicion.modo==='campos'&&extension==='docx'&&definicion.campos.length){
   definicion.campos=DocxLocator.resolveFields(file.buffer,definicion.campos).fields;
   validarContenido(definicion);
  }
  const pages=definicion.modo==='campos'?await validarUbicaciones(file,extension,definicion.campos):definicion.metadatos.paginas||0;
  const contenidoManual=definicion.contenido_base||'';
  const contenidoBaseManual=contenidoManual.trim().length>0;
- const contenidoExtraido=contenidoBaseManual?'':await extraerContenido(file,extension);
+ const contenidoExtraido=contenidoBaseManual||originalSinCampos?'':await extraerContenido(file,extension);
  if(contenidoExtraido.length>100000)throw new HttpError(400,'El texto extraído supera el límite de 100 000 caracteres; reduce el contenido base manualmente','CONTENT_TOO_LONG');
  const estructura={
   ...definicion,
@@ -204,11 +211,12 @@ async function crear(data,usuario,file){
  const tipo=await Tipos.buscar(data.id_tipo_documento);
  if(!tipo||tipo.estado!=='activo')throw new HttpError(400,'Tipo de documento no disponible');
  const clave=nuevaClave('plantillas');
- const claveArchivo=nuevaClave('referencias',extension);
- let referenciaPlantilla,referenciaArchivo;
+ const claveArchivo=nuevaClave('referencias',validacionOriginal.extension);
+ let referenciaPlantilla,referenciaArchivo,referenciaEditable;
  try{
   referenciaPlantilla=await Storage.guardarJSONReferencia('plantillas',clave,estructura);
-  referenciaArchivo=await Storage.guardarArchivoReferencia('referencias',claveArchivo,file.buffer);
+  referenciaArchivo=await Storage.guardarArchivoReferencia('referencias',claveArchivo,archivoOriginal.buffer);
+  if(validacionOriginal.extension==='doc')referenciaEditable=await Storage.guardarArchivoReferencia('referencias',nuevaClave('referencias','docx'),file.buffer);
   return await transaction(async db=>{
    const plantilla=await Plantillas.crear({
     ...data,estructura,id_creador:usuario.id_usuario,
@@ -229,20 +237,25 @@ async function crear(data,usuario,file){
    await Archivos.crear({
     id_plantilla:plantilla.id_plantilla,
     id_usuario_subio:usuario.id_usuario,
-    nombre:file.originalname,
+    nombre:archivoOriginal.originalname,
     descripcion:'Archivo original de la plantilla',
     clave_blob:referenciaArchivo.secure_url||referenciaArchivo.clave_blob,
     secure_url:referenciaArchivo.secure_url,
     public_id:referenciaArchivo.public_id,
     resource_type:referenciaArchivo.resource_type,
     delivery_type:referenciaArchivo.delivery_type,
-    tipo_mime:tipoMime,
+    tipo_mime:validacionOriginal.tipoMime,
     tamano_bytes:referenciaArchivo.tamano_bytes
+   },db);
+   if(referenciaEditable)await Archivos.crear({
+    id_plantilla:plantilla.id_plantilla,id_usuario_subio:usuario.id_usuario,nombre:file.originalname,descripcion:'Archivo editable de la plantilla',
+    clave_blob:referenciaEditable.secure_url||referenciaEditable.clave_blob,secure_url:referenciaEditable.secure_url,public_id:referenciaEditable.public_id,resource_type:referenciaEditable.resource_type,delivery_type:referenciaEditable.delivery_type,tipo_mime:tipoMime,tamano_bytes:referenciaEditable.tamano_bytes
    },db);
    return {...plantillaPublica(plantilla),contenido_base_extraido:!contenidoBaseManual&&contenidoExtraido.length>0};
   });
  }catch(error){
   const eliminaciones=await Promise.allSettled([
+    ...(referenciaEditable?[Storage.eliminarReferencia('referencias',referenciaEditable)]:[]),
    ...(referenciaArchivo?[Storage.eliminarReferencia('referencias',referenciaArchivo)]:[]),
    ...(referenciaPlantilla?[Storage.eliminarReferencia('plantillas',referenciaPlantilla)]:[])
   ]);
@@ -262,7 +275,7 @@ async function editar(id,data){
   estructura=validarContenido(data.estructura);
   if(estructura.modo==='campos'){
    const originales=await Archivos.listarPlantilla(id);
-   const original=originales.find(item=>item.descripcion==='Archivo original de la plantilla');
+   const original=originales.find(item=>item.descripcion==='Archivo editable de la plantilla')||originales.find(item=>item.descripcion==='Archivo original de la plantilla');
    if(!original)throw new HttpError(503,'No está disponible el archivo original para validar los campos','TEMPLATE_FILE_MISSING');
    const buffer=await Storage.leerReferencia('referencias',original.secure_url||original.clave_blob,original);
    if(!buffer)throw new HttpError(503,'No está disponible el archivo original para validar los campos','TEMPLATE_FILE_MISSING');

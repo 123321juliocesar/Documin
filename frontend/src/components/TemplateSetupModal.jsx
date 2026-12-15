@@ -9,10 +9,11 @@ import {
 } from "../lib/icons.jsx";
 import { api } from "../lib/api.js";
 import { Modal, RequestError } from "./UI.jsx";
+import PaginatedList from "./PaginatedList.jsx";
 import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 
 const ACCEPTED_TEMPLATE_TYPES =
-  ".pdf,.docx,.png,.jpg,.jpeg,.webp,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/png,image/jpeg,image/webp";
+  ".pdf,.doc,.docx,application/msword,.png,.jpg,.jpeg,.webp,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/png,image/jpeg,image/webp";
 
 function hasDocxLocator(locator) {
   if (!locator || typeof locator !== "object") return false;
@@ -60,13 +61,25 @@ function OriginalPreview({
     [pdfPageCount, setPdfPageCount] = useState(0),
     [pdfPage, setPdfPage] = useState(1),
     [pdfPageSize, setPdfPageSize] = useState({ width: 0, height: 0 }),
+    [previewWidth, setPreviewWidth] = useState(0),
+    [docxReady, setDocxReady] = useState(false),
     [dragSelection, setDragSelection] = useState(null);
   const host = useRef(null),
+    previewFrame = useRef(null),
     pdfDocument = useRef(null),
     canvas = useRef(null),
     pdfRenderTask = useRef(null),
     dragStart = useRef(null);
   const extension = file?.name?.split(".").pop()?.toLowerCase();
+  useEffect(() => {
+    const frame = previewFrame.current;
+    if (!frame) return undefined;
+    const measure = () => setPreviewWidth(Math.max(1, frame.clientWidth - 24));
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(frame);
+    return () => observer.disconnect();
+  }, [file, extension, pdfPageCount]);
   function readAnchorSelection() {
     const selection = window.getSelection();
     if (!selection || !selection.rangeCount) return null;
@@ -167,7 +180,7 @@ function OriginalPreview({
         if (!active || !canvas.current) return;
         const natural = page.getViewport({ scale: 1 });
         const viewport = page.getViewport({
-          scale: Math.min(1, 680 / natural.width),
+          scale: Math.min(1, (previewWidth || 320) / natural.width, 320 / natural.height),
         });
         const element = canvas.current;
         const ratio = window.devicePixelRatio || 1;
@@ -189,19 +202,27 @@ function OriginalPreview({
       active = false;
       pdfRenderTask.current?.cancel();
     };
-  }, [extension, pdfPage, pdfPageCount]);
+  }, [extension, pdfPage, pdfPageCount, previewWidth]);
   useEffect(() => {
     if (!file || extension !== "docx" || !host.current) return undefined;
     let active = true;
     const element = host.current;
+    const rendered = document.createElement("div");
+    setDocxReady(false);
     element.replaceChildren();
     import("docx-preview")
-      .then(({ renderAsync }) =>
-        renderAsync(file, element, null, {
-          inWrapper: true,
+      .then(({ renderAsync }) => {
+        if (!active) return;
+        return renderAsync(file, rendered, null, {
+          inWrapper: false,
           renderAltChunks: false,
-        }),
-      )
+        });
+      })
+      .then(() => {
+        if (!active) return;
+        element.replaceChildren(...rendered.childNodes);
+        setDocxReady(true);
+      })
       .catch((error) => {
         if (active)
           setPreviewError(error.message || "No se pudo mostrar la vista previa.");
@@ -211,6 +232,29 @@ function OriginalPreview({
       element.replaceChildren();
     };
   }, [file, extension]);
+  useEffect(() => {
+    if (extension !== "docx" || !docxReady || !host.current || !previewWidth)
+      return undefined;
+    const element = host.current;
+    let active = true;
+    const fitPages = () => {
+      if (!active) return;
+      for (const page of element.querySelectorAll("section.docx")) {
+        page.style.zoom = "1";
+        const width = page.offsetWidth;
+        const height = page.offsetHeight;
+        if (width && height)
+          page.style.zoom = String(Math.min(1, previewWidth / width, 320 / height));
+      }
+    };
+    fitPages();
+    element.addEventListener("load", fitPages, true);
+    document.fonts?.ready.then(fitPages);
+    return () => {
+      active = false;
+      element.removeEventListener("load", fitPages, true);
+    };
+  }, [extension, docxReady, previewWidth]);
   function normalizedPoint(event) {
     const bounds = event.currentTarget.getBoundingClientRect();
     return {
@@ -331,8 +375,8 @@ function OriginalPreview({
   if (!file) return null;
   if (extension === "pdf" && pdfPageCount)
     return (
-      <div className="stack" style={{ gap: 8 }}>
-        <div className="row-between">
+      <div className="stack template-original-preview" style={{ gap: 8 }}>
+        <div className="row-between template-original-preview-toolbar">
           <span className="hint">
             <span>Página</span> {pdfPage} / {pdfPageCount}
           </span>
@@ -358,14 +402,8 @@ function OriginalPreview({
           </div>
         </div>
         <div
-          style={{
-            maxHeight: 420,
-            overflow: "auto",
-            background: "var(--canvas)",
-            padding: 10,
-            border: "1px solid var(--line)",
-            borderRadius: 10,
-          }}
+          ref={previewFrame}
+          className="template-original-preview-frame"
         >
           <div
             data-page={pdfPage}
@@ -402,10 +440,19 @@ function OriginalPreview({
     ) : (
       <p className="hint" role="status">Preparando la vista previa...</p>
     );
+  if (extension === "doc") return <p className="hint">El archivo Word se cargará en el editor al guardar la plantilla.</p>;
   if (extension === "docx")
     return (
-      <div
+      <div className="template-original-preview">
+        {placementMode && (
+          <p className="hint" role="status">
+            Selecciona en el documento el texto exacto que quieres reemplazar.
+          </p>
+        )}
+        <div ref={previewFrame} className="template-original-preview-frame">
+          <div
         ref={host}
+        className="template-original-docx"
         onMouseUp={() => {
           const selected = readAnchorSelection();
           if (placementMode && selected) onAnchorSelected(selected);
@@ -414,37 +461,19 @@ function OriginalPreview({
           const selected = readAnchorSelection();
           if (placementMode && selected) onAnchorSelected(selected);
         }}
-        style={{
-          maxHeight: 420,
-          overflow: "auto",
-          background: "var(--canvas)",
-          padding: 10,
-          border: "1px solid var(--line)",
-          borderRadius: 10,
-        }}
-      >
+          />
+        </div>
         {previewError && (
           <p role="alert" className="hint">
             {previewError}
-          </p>
-        )}
-        {placementMode && (
-          <p className="hint" role="status">
-            Selecciona en el documento el texto exacto que quieres reemplazar.
           </p>
         )}
       </div>
     );
   return (
     <div
-      style={{
-        maxHeight: 420,
-        overflow: "auto",
-        background: "var(--canvas)",
-        padding: 10,
-        border: "1px solid var(--line)",
-        borderRadius: 10,
-      }}
+      ref={previewFrame}
+      className="template-original-preview-frame"
     >
       <div
         data-page="1"
@@ -463,7 +492,7 @@ function OriginalPreview({
         <img
           src={url}
           alt="Vista previa del documento original"
-          style={{ display: "block", maxWidth: "100%", maxHeight: 400 }}
+          style={{ display: "block", width: "auto", height: "auto", maxWidth: "100%", maxHeight: 320 }}
         />
         {placementOverlay(1)}
       </div>
@@ -487,6 +516,7 @@ export default function TemplateSetupModal({
   onRemoveField,
   onOriginalFile,
   onAnalyze,
+  onCancelAnalysis,
   onSubmit,
   onClose,
   onAddRef,
@@ -533,20 +563,15 @@ export default function TemplateSetupModal({
       return location.ancho <= 0 || location.alto <= 0;
     return true;
   });
-  const canPublish = template.id_plantilla
-    ? template.estructura?.modo !== "campos" ||
-      Boolean(
-        template.estructura?.analisis_confirmado &&
-        !fieldsNeedConfirmation &&
-        !fieldsWithoutUsableLocation.length,
-      )
-    : Boolean(
-        templateFile &&
-        fields.length &&
-        template.estructura?.analisis_confirmado &&
-        !fieldsNeedConfirmation &&
-        !fieldsWithoutUsableLocation.length,
-      );
+  const fieldsReady =
+    template.estructura?.modo !== "campos" ||
+    !fields.length ||
+    Boolean(
+      template.estructura?.analisis_confirmado &&
+      !fieldsNeedConfirmation &&
+      !fieldsWithoutUsableLocation.length,
+    );
+  const canPublish = Boolean((template.id_plantilla || templateFile) && fieldsReady);
   function setFieldConfirmed(index, confirmed) {
     const next = fields.map((field, i) =>
       i === index ? { ...field, ubicacion_confirmada: confirmed } : field,
@@ -694,7 +719,7 @@ export default function TemplateSetupModal({
         {!template.id_plantilla && (
           <div className="form-field">
             <label htmlFor="template-original-file">
-              Archivo original de plantilla (DOCX, PDF o imagen){" "}
+              Archivo original de plantilla (DOC, DOCX, PDF o imagen){" "}
               <span aria-hidden="true">*</span>
             </label>
             <input
@@ -706,13 +731,13 @@ export default function TemplateSetupModal({
               disabled={busy}
               onChange={(event) => {
                 const file = event.target.files?.[0] || null;
-                const valid = onOriginalFile(file);
-                if (file && valid !== false) onAnalyze(file);
+                onOriginalFile(file);
               }}
             />
             <small className="hint">
-              El original se conserva sin cambios. Los documentos generados son
-              copias independientes.
+              Puedes guardar el original ahora. Los campos se identificarán cuando
+              rellenes el documento; analizar aquí es opcional.
+              Desde Google Docs, descarga el documento como Microsoft Word (.docx) para cargarlo aquí.
             </small>
           </div>
         )}
@@ -731,6 +756,19 @@ export default function TemplateSetupModal({
             />
           </section>
         )}
+        {templateFile && !analyzing && (
+          <div className="row-between" style={{ flexWrap: "wrap", gap: 8 }}>
+            <span className="hint">El análisis no es necesario para guardar la plantilla.</span>
+            <button
+              type="button"
+              className="btn btn-outline btn-sm"
+              disabled={busy}
+              onClick={() => onAnalyze(templateFile)}
+            >
+              Analizar campos (opcional)
+            </button>
+          </div>
+        )}
         {analysisError && (
           <RequestError
             message={analysisError}
@@ -738,15 +776,24 @@ export default function TemplateSetupModal({
           />
         )}
         {analyzing && (
-          <p className="inline-loading" role="status">
-            <span className="spinner" aria-hidden="true" />
-            Analizando archivo...
-          </p>
+          <div className="row-between" style={{ flexWrap: "wrap", gap: 8 }}>
+            <p className="inline-loading" role="status" style={{ margin: 0 }}>
+              <span className="spinner" aria-hidden="true" />
+              Analizando archivo...
+            </p>
+            <button
+              type="button"
+              className="btn btn-outline btn-sm"
+              onClick={onCancelAnalysis}
+            >
+              Cancelar análisis
+            </button>
+          </div>
         )}
         {fields.length > 0 && (
           <section className="stack" aria-labelledby="template-fields-title">
             <div className="row-between">
-              <strong id="template-fields-title">Campos detectados</strong>
+              <strong id="template-fields-title">Campos a rellenar</strong>
               <span className="hint">{fields.length} en total</span>
             </div>
             {fields.map((field, index) => (
@@ -869,7 +916,7 @@ export default function TemplateSetupModal({
                 }
               />
               <span>
-                Revisé el documento y los campos detectados; puedo publicar esta
+                Revisé los campos y sus ubicaciones; puedo guardar esta
                 plantilla.
               </span>
             </label>
@@ -878,7 +925,7 @@ export default function TemplateSetupModal({
         {templateFile && !analyzing && (
           <section className="card stack" aria-labelledby="template-add-field">
             <h3 id="template-add-field" style={{ margin: 0 }}>
-              Agregar campo
+              Agregar campo (opcional)
             </h3>
             <div className="profile-grid">
               <div className="form-field">
@@ -888,7 +935,6 @@ export default function TemplateSetupModal({
                 <input
                   id="template-new-field-name"
                   className="input"
-                  minLength={2}
                   maxLength={150}
                   value={newFieldLabel}
                   onChange={(event) => setNewFieldLabel(event.target.value)}
@@ -996,7 +1042,7 @@ export default function TemplateSetupModal({
             {refsError && (
               <RequestError message={refsError} onRetry={onRetryRefs} />
             )}
-            {refs.map((file) => (
+            <PaginatedList items={refs} label="referencias de la plantilla" busy={refsLoading}>{pageItems => pageItems.map((file) => (
               <div className="recent-item" key={file.id_archivo}>
                 <FileText size={16} />
                 <div className="meta">
@@ -1016,6 +1062,7 @@ export default function TemplateSetupModal({
                 </button>
               </div>
             ))}
+            </PaginatedList>
             {!refsLoading && !refsError && !refs.length && (
               <p className="hint" style={{ margin: "12px 0 0" }}>
                 Todavía no se han subido archivos de referencia.

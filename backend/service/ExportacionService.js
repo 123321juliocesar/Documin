@@ -38,19 +38,22 @@ function generarDocxConCampos(source,campos,values){
  try{
   const zip=new PizZip(source);
   const internalValues=prepararAnclasDocx(zip,campos,values);
-  const doc=new Docxtemplater(zip,{
-   paragraphLoop:true,
-   linebreaks:true,
-   stripInvalidXMLChars:true,
-   nullGetter:part=>part.module?'':`{${part.value}}`
-  });
-  const datos=Object.fromEntries(campos.map(campo=>[campo.clave,values[campo.clave]||'']));
-  doc.render({...datos,...internalValues});
-  return {
-   bytes:doc.getZip().generate({type:'nodebuffer',compression:'DEFLATE'}),
-   tipoMime:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-   extension:'docx',
-  };
+  const encode=value=>String(value).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').split(/\r\n?|\n/).join('</w:t><w:br/><w:t xml:space="preserve">');
+  for(const entry of zip.file(/^word\/.*\.xml$/)){
+   const xml=entry.asText();
+   const filled=xml.replace(/<w:t(\s[^>]*)?>([\s\S]*?)<\/w:t>/g,(token,attributes='',text)=>{
+    let changed=false;
+    const replaced=text.replace(/\{(__DOCUMIN_[a-zA-Z0-9_]+__)\}/g,(marker,key)=>{
+     if(!Object.hasOwn(internalValues,key))return marker;
+     changed=true;return encode(internalValues[key]);
+    });
+    if(!changed)return token;
+    if(!/\bxml:space\s*=/.test(attributes))attributes+=' xml:space="preserve"';
+    return '<w:t'+attributes+'>'+replaced+'</w:t>';
+   });
+   if(filled!==xml)zip.file(entry.name,filled);
+  }
+  return {bytes:zip.generate({type:'nodebuffer',compression:'DEFLATE'}),tipoMime:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',extension:'docx'};
  }catch(error){
   if(error instanceof HttpError)throw error;
   throw new HttpError(422,'No se pudo completar la copia DOCX sin alterar el original','INVALID_DOCX_TEMPLATE');
@@ -128,7 +131,7 @@ function posicionPdf(page,ubicacion){
 async function rellenarPdf(pdf,campos,values){
  const font=await pdf.embedFont(StandardFonts.Helvetica);
  const form=pdf.getForm();
- let formChanged=false;
+ const changedFormFields=[];
  for(const campo of campos){
   const value=values[campo.clave]||'';
   if(!value)continue;
@@ -148,7 +151,7 @@ async function rellenarPdf(pdf,campos,values){
      pdfField.setFontSize?.(fit.size);
     }
     pdfField.setText(value);
-    formChanged=true;
+    changedFormFields.push(pdfField);
     continue;
    }
    if(typeof pdfField.select==='function'){
@@ -163,12 +166,9 @@ async function rellenarPdf(pdf,campos,values){
   if(!page)throw new HttpError(422,`No existe la página configurada para "${campo.etiqueta}"`,'TEMPLATE_FIELD_POSITION_INVALID');
   dibujarTexto(page,font,value,ubicacion,posicionPdf(page,ubicacion));
  }
- if(formChanged){
-  form.updateFieldAppearances(font);
-  form.flatten();
- }
+ for(const pdfField of changedFormFields)pdfField.updateAppearances?.(font);
  return {
-  bytes:Buffer.from(await pdf.save()),
+  bytes:Buffer.from(await pdf.save({updateFieldAppearances:false})),
   tipoMime:'application/pdf',
   extension:'pdf',
  };
@@ -194,15 +194,22 @@ async function generarPdfDesdeImagen(source,campos,values){
  page.drawImage(embedded,{x:0,y:0,width,height});
  return rellenarPdf(pdf,campos,values);
 }
-async function renderizarPlantillaOriginal({source,mimeType,fields,values,allowPending=false}){
+async function renderizarPlantillaOriginal({source,mimeType,fields=[],values,manualEdits=[],allowPending=false}){
  const normalizados=validarValores(fields,values||{});
- const pendientes=camposPendientes(fields,normalizados);
+ const pendientes=camposPendientes(fields.filter(field=>!require('./WordEdicionService').isManualField(manualEdits,field)),normalizados);
 if(pendientes.length&&!allowPending)throw new HttpError(422,'Completa los campos obligatorios antes de generar el documento final','REQUIRED_TEMPLATE_FIELDS',{campos:pendientes});
+ const activos=fields.filter(campo=>String(normalizados[campo.clave]??'').trim());
  if(mimeType==='application/vnd.openxmlformats-officedocument.wordprocessingml.document'){
-  return generarDocxConCampos(source,fields,normalizados);
+  const output=activos.length?generarDocxConCampos(source,activos,normalizados):{bytes:Buffer.from(source),tipoMime:mimeType,extension:'docx'};
+  if(manualEdits.length)output.bytes=require('./WordEdicionService').apply(output.bytes,manualEdits);
+  return output;
  }
- if(mimeType==='application/pdf')return generarPdfConCampos(source,fields,normalizados);
- if(mimeType.startsWith('image/'))return generarPdfDesdeImagen(source,fields,normalizados);
+ if(manualEdits.length)throw new HttpError(400,'La edición directa de la hoja requiere un archivo Word DOCX.','WORD_EDITOR_NOT_AVAILABLE');
+ if(mimeType==='application/pdf'){
+  if(!activos.length)return {bytes:Buffer.from(source),tipoMime:mimeType,extension:'pdf'};
+  return generarPdfConCampos(source,activos,normalizados);
+ }
+ if(mimeType.startsWith('image/'))return generarPdfDesdeImagen(source,activos,normalizados);
  throw new HttpError(415,'El formato de plantilla no admite exportación con conservación del original','UNSUPPORTED_TEMPLATE_FORMAT');
 }
 function asegurarMarcadorContenido(zip){

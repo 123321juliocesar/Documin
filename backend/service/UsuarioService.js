@@ -10,10 +10,13 @@ const HttpError=require('../utils/HttpError');
 async function perfil(id){const u=await Usuarios.buscarPorId(id);if(!u)throw new HttpError(404,'Usuario no encontrado');return usuarioPublico(u);}
 async function actualizarPerfil(id,data){return usuarioPublico(await Usuarios.actualizarPerfil(id,data));}
 async function cambiarPassword(id,actual,nueva){
- const u=await Usuarios.buscarPorId(id);
- if(!await bcrypt.compare(actual,u.password_hash))throw new HttpError(400,'Contraseña actual incorrecta','WRONG_PASSWORD');
- await Usuarios.cambiarPassword(id,await bcrypt.hash(nueva,12));
- return {mensaje:'Contraseña actualizada'};
+ await require('../config/db').transaction(async db=>{
+  const u=await Usuarios.bloquear(id,db);
+  if(!u||!await bcrypt.compare(actual,u.password_hash))throw new HttpError(400,'Contraseña actual incorrecta','WRONG_PASSWORD');
+  await Usuarios.cambiarPassword(id,await bcrypt.hash(nueva,12),db);
+  await require('./PasswordRecoveryService').invalidar(id,db);
+ });
+ return {mensaje:'Contraseña actualizada. Inicia sesión nuevamente.'};
 }
 function esUrlCloudinary(valor){
  try{

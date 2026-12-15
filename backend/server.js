@@ -26,6 +26,7 @@ async function main() {
 
     const apagar = async () => {
         server.close(async () => {
+            await require('./service/CorreoService').esperarPendientes();
             await pool.end();
             process.exit(0);
         });

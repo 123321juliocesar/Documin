@@ -195,6 +195,10 @@ function structureFromXml(xml, part) {
       paragraphs.push(result);
       paragraph = null;
     }
+    if (selfClosing && name === 'w:p' && paragraph?.openEnd === token.index + tag.length) {
+      paragraphs.push(paragraphText(xml, paragraph.openEnd, paragraph.openEnd, paragraph));
+      paragraph = null;
+    }
     if (selfClosing && name === 'w:tbl') tables.pop();
     token = TAG_PATTERN.exec(xml);
   }

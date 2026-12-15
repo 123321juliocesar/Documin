@@ -28,7 +28,7 @@ function toOpenAIContent(content) {
   });
 }
 
-async function request({ model, messages, systemInstruction, responseSchema }) {
+async function request({ model, messages, systemInstruction, responseSchema, signal, timeoutMs }) {
   const input = [
     { role: 'system', content: systemInstruction },
     ...messages.map(message => ({
@@ -37,6 +37,8 @@ async function request({ model, messages, systemInstruction, responseSchema }) {
     })),
   ];
   const options = { model, input, store: false };
+  // Terra admite none: rellenar espacios no necesita razonamiento prolongado.
+  if (/^gpt-6\.1-terra(?:-|$)/.test(model)) options.reasoning = { effort: 'none' };
   if (responseSchema) {
     options.text = {
       format: {
@@ -47,7 +49,11 @@ async function request({ model, messages, systemInstruction, responseSchema }) {
       },
     };
   }
-  const response = await getClient().responses.create(options);
+  const response = await getClient().responses.create(options, {
+    signal,
+    ...(timeoutMs ? { timeout: timeoutMs } : {}),
+    maxRetries: 0,
+  });
   return {
     text: response.output_text || '',
     model: response.model || model,

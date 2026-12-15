@@ -21,7 +21,7 @@ function installMock(filename,exports){
  require.cache[filename]=mocked;
 }
 
-function setup(t,{draft,agentResult}){
+function setup(t,{draft,agentResult,generationResult}){
  const originals=new Map(Object.values(paths).map(filename=>[filename,require.cache[filename]]));
  let savedDraft=draft;
  const documents={
@@ -38,7 +38,8 @@ function setup(t,{draft,agentResult}){
  installMock(paths.files,{});
  installMock(paths.storage,storage);
  installMock(paths.database,{transaction:callback=>callback({})});
- installMock(paths.ai,{editarDocumentoConversacional:async()=>agentResult});
+ const calls=[];
+ installMock(paths.ai,{editarDocumentoConversacional:async input=>{calls.push(['edit',input]);return agentResult;},generarDocumento:async(doc,draft,options)=>{calls.push(['generate',draft,options]);return generationResult;},cargarReferenciasDocumento:async()=>[]});
  delete require.cache[paths.service];
  const service=require(paths.service);
  t.after(()=>{
@@ -47,7 +48,7 @@ function setup(t,{draft,agentResult}){
    else delete require.cache[filename];
   }
  });
- return {service,getDraft:()=>savedDraft};
+ return {service,calls,getDraft:()=>savedDraft};
 }
 
 test('el chat cambia solo valores autorizados y conserva snapshots para deshacer',async t=>{
@@ -106,4 +107,34 @@ test('el chat aplica reemplazos exactos en texto editable sin sustituir el resto
  const result=await service.conversar(5,{id_usuario:8},{mensaje:'Reescribe el segundo párrafo',provider:'openai'});
  assert.equal(result.contenido,'Primer párrafo. Segundo apartado revisado.');
  assert.equal(result.provider,'openai');
+});
+
+test('el chat conserva más de seis consultas y limita solo el contexto que recibe el modelo',async t=>{
+ const conversation=Array.from({length:16},(_,i)=>({role:i%2?'assistant':'user',content:`Mensaje ${i}`}));
+ const {service,getDraft,calls}=setup(t,{draft:{revision:0,formData:{},contenido:'Texto original.',contexto:'',conversacion:conversation},agentResult:{respuesta:'Sin cambios.',actualizaciones_campos:{},ediciones_texto:[]}});
+ const result=await service.conversar(5,{id_usuario:8},{mensaje:'Consulta siguiente',provider:'gemini'});
+ assert.equal(result.conversacion.length,18);
+ assert.deepEqual(result.conversacion.slice(0,16),conversation);
+ assert.equal(getDraft().conversacion.length,18);
+ assert.equal(calls[0][0],'edit');
+ assert.equal(calls[0][1].historial.length,12);
+ const validation=require('../model/Documento').autoguardar.safeParse({revisionEsperada:0,conversacion:result.conversacion});
+ assert.equal(validation.success,true);
+ const undone=await service.deshacerConversacion(5,{id_usuario:8});
+ assert.equal(undone.conversacion.length,19);
+});
+
+test('la primera consulta redacta en un documento vacío y las siguientes editan el mismo borrador',async t=>{
+ const controller=new AbortController();
+ const {service,getDraft,calls}=setup(t,{draft:{revision:0,formData:{},contenido:'<p></p>',contexto:'',conversacion:[]},generationResult:{text:'Solicitud de mesas.',provider:'openai',usageLogged:true},agentResult:{respuesta:'Actualicé la cantidad.',actualizaciones_campos:{},ediciones_texto:[{buscar:'mesas',reemplazar:'10 mesas'}]}});
+ const result=await service.conversar(5,{id_usuario:8},{mensaje:'Redacta una solicitud de mesas',provider:'openai',signal:controller.signal});
+ assert.equal(result.contenido,'Solicitud de mesas.');
+ assert.equal(result.conversacion.length,2);
+ assert.equal(calls[0][0],'generate');
+ assert.equal(calls[0][1].contexto,'Redacta una solicitud de mesas');
+ assert.equal(calls[0][2].signal,controller.signal);
+ const next=await service.conversar(5,{id_usuario:8},{mensaje:'Que sean 10 mesas',provider:'openai'});
+ assert.equal(next.contenido,'Solicitud de 10 mesas.');
+ assert.equal(calls[1][0],'edit');
+ assert.equal(getDraft().conversacion.length,4);
 });

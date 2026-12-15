@@ -6,6 +6,7 @@ RUN npm ci --omit=dev && npm cache clean --force
 
 FROM node:24-alpine AS runtime
 
+RUN apk add --no-cache libreoffice font-dejavu
 ENV NODE_ENV=production
 WORKDIR /app
 
@@ -19,6 +20,9 @@ COPY --chown=node:node repository ./repository
 COPY --chown=node:node routes ./routes
 COPY --chown=node:node service ./service
 COPY --chown=node:node utils ./utils
+COPY --chown=node:node assets ./assets
+COPY --chown=node:node scripts ./scripts
+COPY --chown=node:node database ./database
 RUN mkdir -p /app/data && chown node:node /app/data
 
 USER node

@@ -21,7 +21,7 @@ export function clearSession() {
 }
 export const isAdmin = (user) => user?.rol === 'Administrador' || user?.rol_nombre === 'Administrador';
 export class ApiError extends Error { constructor(message, status, code, extras) { super(message); this.name='ApiError'; this.status=status; this.code=code; this.extras=extras; } }
-export async function request(path, { method = 'GET', body, auth = true, signal, headers = {} } = {}) {
+export async function request(path, { method = 'GET', body, auth = true, signal, headers = {}, timeoutMs = 0 } = {}) {
   const token = getSession()?.token;
   if (auth && !token) throw new ApiError('Debes iniciar sesión para continuar', 401, 'UNAUTHORIZED');
   const readKey=method==='GET'&&!signal?`${auth?token:'public'}:${path}`:null;
@@ -31,17 +31,34 @@ export async function request(path, { method = 'GET', body, auth = true, signal,
     const h = { ...headers };
     if (!multipart && body !== undefined) h['Content-Type']='application/json';
     if (auth && token) h['Authorization'] = `Bearer ${token}`;
-    let response;
+    const controller = timeoutMs > 0 ? new AbortController() : null;
+    let timedOut = false;
+    const forwardAbort = () => controller?.abort(signal?.reason);
+    if (controller && signal?.aborted) forwardAbort();
+    else if (controller) signal?.addEventListener('abort', forwardAbort, { once: true });
+    const deadline = controller ? setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, timeoutMs) : null;
     try {
-      response = await fetch(BASE + path, { method, body: multipart ? body : body === undefined ? undefined : JSON.stringify(body), headers:h, signal, cache:'no-store' });
-    } catch(e) { if(e.name==='AbortError') throw e; throw new ApiError('No se pudo contactar con el servidor. Verifica tu conexión e inténtalo de nuevo.', 0, 'NETWORK'); }
-    if (!response.ok) {
-      const raw = await response.json().catch(()=>null);
-      if (response.status===401 && auth && typeof window !== 'undefined') window.dispatchEvent(new Event('documenta:unauthorized'));
-      throw new ApiError(raw?.error || raw?.message || `Error HTTP ${response.status}`, response.status, raw?.code, raw?.detalles || raw?.details);
+      let response;
+      try {
+        response = await fetch(BASE + path, { method, body: multipart ? body : body === undefined ? undefined : JSON.stringify(body), headers:h, signal:controller?.signal || signal, cache:'no-store' });
+      } catch(e) { if(e.name==='AbortError') throw e; throw new ApiError('No se pudo contactar con el servidor. Verifica tu conexión e inténtalo de nuevo.', 0, 'NETWORK'); }
+      if (!response.ok) {
+        const raw = await response.json().catch(()=>null);
+        if (response.status===401 && auth && typeof window !== 'undefined') window.dispatchEvent(new Event('documenta:unauthorized'));
+        throw new ApiError(raw?.error || raw?.message || `Error HTTP ${response.status}`, response.status, raw?.code, raw?.detalles || raw?.details);
+      }
+      if (response.status===204) return null;
+      return await response.json();
+    } catch(error) {
+      if (timedOut) throw new ApiError('El servidor tardó demasiado en responder. Inténtalo de nuevo.', 408, 'REQUEST_TIMEOUT');
+      throw error;
+    } finally {
+      if (deadline) clearTimeout(deadline);
+      if (controller) signal?.removeEventListener('abort', forwardAbort);
     }
-    if (response.status===204) return null;
-    return response.json();
   };
   if(!readKey)return run();
   const pending=run();
@@ -74,10 +91,11 @@ export async function fetchBlob(path, signal) {
 export const api = {
   register: (v) => request('/auth/registro',{method:'POST',body:v,auth:false}),
   login: (v) => request('/auth/login',{method:'POST',body:v,auth:false}),
-  forgot: (correo) => request('/auth/olvide-password',{method:'POST',body:{correo},auth:false}),
-  reset: (token,passwordNueva) => request('/auth/restablecer-password',{method:'POST',body:{token,passwordNueva},auth:false}),
+  forgot: (correo,signal) => request('/auth/olvide-password',{method:'POST',body:{correo},auth:false,signal,timeoutMs:20000}),
+  verifyRecoveryCode: (solicitud,codigo,signal) => request('/auth/verificar-codigo-recuperacion',{method:'POST',body:{solicitud,codigo},auth:false,signal,timeoutMs:15000}),
+  reset: (token,passwordNueva,passwordConfirmacion,signal) => request('/auth/restablecer-password',{method:'POST',body:{token,passwordNueva,passwordConfirmacion},auth:false,signal,timeoutMs:20000}),
   verifyAlt: (token,signal) => request('/auth/verificar-correo-alternativo',{method:'POST',body:{token},auth:false,signal}),
-  setAlt: (correo) => request('/auth/correo-alternativo',{method:'POST',body:{correo}}),
+  setAlt: (correo,passwordActual) => request('/auth/correo-alternativo',{method:'POST',body:{correo,passwordActual},timeoutMs:30000}),
   me: (signal) => request('/usuarios/me',{signal}),
   profile: (body) => request('/usuarios/me',{method:'PATCH',body}),
   password: (body) => request('/usuarios/me/password',{method:'PATCH',body}),
@@ -91,7 +109,7 @@ export const api = {
   templates: (qs='',signal) => request(`/plantillas${qs}`,{auth:!!getSession()?.token,signal}),
   template: (id,signal) => request(`/plantillas/${id}`,{auth:!!getSession()?.token,signal}),
   newTemplate: (body) => request('/plantillas',{method:'POST',body}),
-  analyzeTemplate: (body) => request('/plantillas/analizar',{method:'POST',body,headers:aiRequestHeaders()}),
+  analyzeTemplate: (body,signal) => request('/plantillas/analizar',{method:'POST',body,signal,timeoutMs:65000,headers:aiRequestHeaders()}),
   editTemplate: (id,body) => request(`/plantillas/${id}`,{method:'PATCH',body}),
   deactivateTemplate: (id) => request(`/plantillas/${id}`,{method:'DELETE'}),
   docs: (estado,signal) => request(`/documentos${estado?`?estado=${encodeURIComponent(estado)}`:''}`,{signal}),
@@ -101,10 +119,10 @@ export const api = {
   editDoc: (id,body) => request(`/documentos/${id}`,{method:'PATCH',body}),
   autosave: (id,body) => request(`/documentos/${id}/autoguardado`,{method:'PUT',body}),
   save: (id) => request(`/documentos/${id}/guardar`,{method:'POST'}),
-  generate: (id, body, signal) => request(`/documentos/${id}/generar-ia`,{method:'POST',body,signal,headers:aiRequestHeaders()}),
-  converseDocument: (id, body, signal) => request(`/documentos/${id}/conversacion`,{method:'POST',body,signal,headers:aiRequestHeaders()}),
+  generate: (id, body, signal) => request(`/documentos/${id}/generar-ia`,{method:'POST',body,signal,timeoutMs:90000,headers:aiRequestHeaders()}),
+  converseDocument: (id, body, signal) => request(`/documentos/${id}/conversacion`,{method:'POST',body,signal,timeoutMs:90000,headers:aiRequestHeaders()}),
   undoDocumentConversation: (id) => request(`/documentos/${id}/deshacer`,{method:'POST',body:{}}),
-  chat: (body) => request('/chat',{method:'POST',body,headers:aiRequestHeaders()}),
+  chat: (body) => request('/chat',{method:'POST',body,timeoutMs:90000,headers:aiRequestHeaders()}),
   archive: (id) => request(`/documentos/${id}`,{method:'DELETE'}),
   unarchive: (id) => request(`/documentos/${id}/desarchivar`,{method:'POST'}),
   deleteArchivedDoc: (id) => request(`/documentos/${id}/permanente`,{method:'DELETE'}),
@@ -117,6 +135,11 @@ export const api = {
   uploadTemplateFile: (id,form) => request(`/archivos/plantilla/${id}`,{method:'POST',body:form}),
   deleteFile: (id) => request(`/archivos/${id}`,{method:'DELETE'}),
   downloadDoc: (id,fmt,version,name) => download(`/documentos/${id}/exportar?formato=${fmt}${version?'&version='+version:''}`,`${name || 'documento'}.${fmt}`),
+  documentEditor: async (id,signal) => {
+    const result = await request(`/documentos/${id}/editor`,{signal});
+    const bytes = Uint8Array.from(atob(result.base64),character=>character.charCodeAt(0));
+    return { blob: new Blob([bytes],{type:result.mimeType}), paragraphs: result.paragraphs };
+  },
   previewDoc: (id,fmt,signal) => fetchBlob(`/documentos/${id}/preview?formato=${encodeURIComponent(fmt)}`,signal),
   downloadFile: (id,name) => download(`/archivos/${id}/descargar`,name || 'referencia'),
 };

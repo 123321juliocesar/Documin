@@ -78,6 +78,7 @@ Astro **no se conecta directamente a MySQL**. MySQL se queda en tu Express; Astr
 | Registro | `POST /api/auth/registro` |
 | Iniciar sesión | `POST /api/auth/login` |
 | Recuperar contraseña | `POST /api/auth/olvide-password` |
+| Verificar código de seis dígitos | `POST /api/auth/verificar-codigo-recuperacion` |
 | Restablecer contraseña | `POST /api/auth/restablecer-password` |
 | Perfil y foto | `GET/PATCH /api/usuarios/me`, `POST /api/usuarios/me/foto` |
 | Correo alternativo | `POST /api/auth/correo-alternativo` |
@@ -98,10 +99,10 @@ Las páginas privadas solo consumen información real tras la autenticación. La
 - `/` — Portada pública con navegación por anclas, funcionalidades, catálogo ilustrativo, flujo, preguntas frecuentes y CTA al registro. El visitante no puede crear documentos.
 - `/ingresar` — Acceso intuitivo con visibilidad de contraseña, recordarme, error y estado de carga.
 - `/registro` — Registro con nombres, apellidos, correo, contraseña y validación básica.
-- `/recuperar` — Recuperación segura por correo principal o alternativo verificado.
-- `/restablecer-password?token=...` — Enlace de recuperación.
+- `/recuperar` — Solicitud al correo de respaldo verificado, seis casillas, caducidad de cinco minutos, reenvío a los sesenta segundos, contraseña con confirmación y pantalla de éxito.
+- `/restablecer-password` y `/restablecer-contrasena` — Abren el mismo flujo seguro por código. El token de cambio solo se mantiene en memoria.
 - `/verificar-correo-recuperacion?token=...` — Verificación de correo alternativo.
-- `/app` — Dashboard, plantillas, borradores, documentos, editor, versiones, Word/PDF, ajustes y administración (por rol). En plantillas estructuradas, el administrador revisa los campos detectados antes de publicar; el usuario puede generar o editar valores, comprobar campos obligatorios y abrir una vista previa del documento original completado.
+- `/app` — Dashboard, plantillas, borradores, documentos, editor, versiones, Word/PDF, ajustes y administración (por rol). Las plantillas se guardan con nombre, tipo y original sin analizar ni definir campos. El análisis del administrador es opcional; si define campos antes de guardar, revisa sus ubicaciones. Al crear un borrador se reconocen marcadores DOCX y formularios PDF; si no hay campos, se identifican al primer rellenado. El usuario revisa valores y pendientes sobre una vista previa del original completado.
 
 ## 4. Guía visual, cinco estados de UX y accesibilidad
 
@@ -123,7 +124,7 @@ Se incluyen etiquetas asociadas a inputs, controles con nombres accesibles, `ari
 
 ## 6. Importante sobre el editor y Word/PDF
 
-El editor Tiptap permite Arial/Times New Roman, negrita, cursiva, subrayado, listas, encabezados, alineaciones, deshacer y rehacer. El backend de versiones que entregamos previamente tiene un exportador inicial: para conservar **todo el formato** en Word/PDF debes aplicar la mejora de `ExportacionService.js` del proyecto anterior o adaptar el servicio de exportación de Express. El frontend no puede forzar a un backend antiguo a preservar todo el HTML.
+El editor Tiptap permite formato y edición en documentos de texto libre. En documentos basados en plantilla, el agente rellena únicamente campos autorizados sobre una copia del original: no reescribe el documento ni borra marcadores que aún no tienen valor. DOCX usa cambios XML localizados; PDF e imágenes se completan en sus áreas designadas. Si una ubicación es ambigua o un valor no cabe, se solicita corregirla. Guardar la plantilla no necesita IA; el análisis previo es opcional y los campos se pueden identificar al usarla.
 
 Los borradores se autoguardan con una breve demora, mientras la API está disponible. Si una pestaña entra en conflicto de revisión, se informa y no se sobrescriben silenciosamente los cambios.
 
@@ -136,3 +137,7 @@ Este frontend no hospeda Express ni crea automáticamente Netlify Blobs. El acce
 ## 8. Cómo reportar un error
 
 Adjunta el error de la consola del navegador (F12 > Console), la pestaña Network y el mensaje de la terminal del backend. Si el registro falla con `Unknown column correo_recuperacion`, agrega esas columnas faltantes a MySQL antes de seguir.
+
+Los archivos Word `.docx` se cargan en una única hoja principal con controles de campos, zoom y autoguardado. No se genera una segunda vista previa inferior. Google Docs se admite mediante archivos exportados como Microsoft Word (`.docx`); no hay sincronización directa con una cuenta de Google. Los `.doc` de Word 97–2003 se convierten a una copia `.docx`, conservando el original.
+
+La escritura está activada por defecto en la hoja Word: haz clic en un párrafo para escribir, borrar o añadir saltos de línea. El cursor se mantiene durante el autoguardado; al volver a abrir el documento se recupera el texto. Para descargar estos cambios, usa **Guardar versión** antes de Word. El formato del texto sigue el de la plantilla; los dibujos y las imágenes se conservan.

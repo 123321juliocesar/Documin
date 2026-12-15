@@ -19,6 +19,7 @@ CREATE TABLE usuarios (
   apellidos VARCHAR(100) NOT NULL,
   correo VARCHAR(150) NOT NULL,
   password_hash VARCHAR(255) NOT NULL,
+  version_sesion INT UNSIGNED NOT NULL DEFAULT 0,
   correo_recuperacion VARCHAR(150) NULL,
   correo_recuperacion_verificado_en DATETIME NULL,
   foto_perfil_clave_blob TEXT NULL,
@@ -128,19 +129,32 @@ CREATE TABLE archivos_referencia (
 CREATE TABLE recuperaciones_password (
   id_recuperacion INT UNSIGNED NOT NULL AUTO_INCREMENT,
   id_usuario INT UNSIGNED NOT NULL,
-  tipo ENUM('restablecer_password', 'verificar_correo_recuperacion') NOT NULL,
+  tipo ENUM('restablecer_password', 'verificar_correo_recuperacion', 'codigo_password') NOT NULL,
   correo_destino VARCHAR(150) NOT NULL,
   token_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  solicitud_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NULL,
+  intentos TINYINT UNSIGNED NOT NULL DEFAULT 0,
+  codigo_verificado_en DATETIME NULL,
   fecha_expiracion DATETIME NOT NULL,
   fecha_uso DATETIME NULL,
   fecha_creacion TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (id_recuperacion),
   UNIQUE KEY uq_recuperaciones_token (token_hash),
+  UNIQUE KEY uq_recuperaciones_solicitud (solicitud_hash),
   KEY idx_recuperaciones_usuario_tipo (id_usuario, tipo, fecha_uso),
   CONSTRAINT fk_recuperaciones_usuario FOREIGN KEY (id_usuario) REFERENCES usuarios (id_usuario)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- Sin claves foraneas: estos registros conservan el historial al borrar un documento.
+CREATE TABLE auth_rate_limits (
+  clave CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  ventana_inicio DATETIME NOT NULL,
+  solicitudes SMALLINT UNSIGNED NOT NULL DEFAULT 0,
+  ultimo_envio DATETIME NULL,
+  PRIMARY KEY (clave),
+  KEY idx_auth_rate_retention (ventana_inicio)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
 CREATE TABLE ai_usage (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   user_id BIGINT UNSIGNED NULL,

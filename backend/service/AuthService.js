@@ -3,6 +3,8 @@ const jwt=require('jsonwebtoken');
 const Usuarios=require('../repository/UsuarioRepository');
 const Recuperacion=require('../repository/RecuperacionRepository');
 const Correo=require('./CorreoService');
+const Recovery=require('./PasswordRecoveryService');
+const Limites=require('../repository/AuthRateRepository');
 const {transaction}=require('../config/db');
 const {env}=require('../config/env');
 const {tokenSeguro,hashToken,usuarioPublico}=require('../utils/helpers');
@@ -22,57 +24,54 @@ async function iniciarSesion({correo,password}){
  const hash=usuario?.password_hash||'$2a$12$LQv3c1yqBWVHxkd0LHAkCOu0Lsw.aQ9G5R4M9W.j9BKk5nCYvS7V.';
  const correcto=await bcrypt.compare(password,hash);
  if(!usuario||!correcto||usuario.estado!=='activo')throw new HttpError(401,'Credenciales incorrectas','INVALID_CREDENTIALS');
- const token=jwt.sign({},env.jwtSecret,{algorithm:'HS256',subject:String(usuario.id_usuario),expiresIn:env.jwtExpiresIn});
+ const token=jwt.sign({sv:Number(usuario.version_sesion||0)},env.jwtSecret,{algorithm:'HS256',subject:String(usuario.id_usuario),expiresIn:env.jwtExpiresIn});
  return {token,tipo:'Bearer',usuario:usuarioPublico(usuario)};
 }
-async function solicitarAlternativo(idUsuario,correo){
+async function solicitarAlternativo(idUsuario,correo,passwordActual,ip){
  const u=await Usuarios.buscarPorId(idUsuario);
  if(!u)throw new HttpError(404,'Usuario no encontrado');
+ if(!await bcrypt.compare(passwordActual,u.password_hash))throw new HttpError(400,'Contraseña actual incorrecta','WRONG_PASSWORD');
  if(u.correo===correo)throw new HttpError(400,'El correo alternativo debe ser diferente al principal');
  const vinculado=await Usuarios.buscarCorreoVinculado(correo);
  if(vinculado && Number(vinculado.id_usuario)!==Number(idUsuario))throw new HttpError(409,'El correo ya está asociado a otra cuenta','EMAIL_IN_USE');
- await Usuarios.configurarCorreoRecuperacion(idUsuario,correo);
- await Recuperacion.invalidarAnteriores(idUsuario,'verificar_correo_recuperacion');
+ Correo.comprobarConfiguracion();
  const {token,hash}=tokenSeguro();
- await Recuperacion.crear({id_usuario:idUsuario,tipo:'verificar_correo_recuperacion',correo_destino:correo,token_hash:hash,minutos:30});
- await Correo.enlaceVerificacion(correo,token);
+ let previous;
+ const recoveryId=await transaction(async db=>{
+  previous=await Usuarios.bloquear(idUsuario,db);
+  if(previous.password_hash!==u.password_hash)throw new HttpError(401,'Inicia sesión nuevamente','UNAUTHORIZED');
+  const rate=await Limites.reservarEnvio(String(idUsuario),ip,db,'backup');
+  if(!rate.allowed)throw new HttpError(429,'Espera antes de reenviar la verificación.','RECOVERY_RATE_LIMIT',{retryAfter:rate.retryAfter});
+  await Usuarios.configurarCorreoRecuperacion(idUsuario,correo,db);
+  await Recuperacion.invalidarAnteriores(idUsuario,'verificar_correo_recuperacion',db);
+  await Recovery.invalidar(idUsuario,db);
+  return Recuperacion.crear({id_usuario:idUsuario,tipo:'verificar_correo_recuperacion',correo_destino:correo,token_hash:hash,minutos:30},db);
+ });
+ try{await Correo.enlaceVerificacion(correo,token,u.nombres);}
+ catch(error){
+  await transaction(async db=>{
+   const current=await Usuarios.bloquear(idUsuario,db);
+   const active=await Recuperacion.buscarTokenActivo(hash,'verificar_correo_recuperacion',db);
+   if(active&&current.correo_recuperacion===correo&&!current.correo_recuperacion_verificado_en)await Usuarios.restaurarCorreoRecuperacion(idUsuario,previous.correo_recuperacion||null,previous.correo_recuperacion_verificado_en||null,db);
+   await Recuperacion.marcarUsado(recoveryId,db);
+  });
+  throw error;
+ }
  return {mensaje:'Se envió un enlace al correo alternativo para verificarlo.'};
 }
 async function verificarAlternativo(token){
+ const candidate=await Recuperacion.buscarToken(hashToken(token),'verificar_correo_recuperacion');
+ if(!candidate)throw new HttpError(400,'Enlace inválido o expirado','INVALID_TOKEN');
  await transaction(async db=>{
+  const user=await Usuarios.bloquear(candidate.id_usuario,db);
+  if(!user||user.estado!=='activo')throw new HttpError(400,'Enlace inválido o expirado','INVALID_TOKEN');
   const fila=await Recuperacion.buscarTokenActivo(hashToken(token),'verificar_correo_recuperacion',db);
   if(!fila)throw new HttpError(400,'Enlace inválido o expirado','INVALID_TOKEN');
   const [r]=await Usuarios.verificarCorreoRecuperacion(fila.id_usuario,fila.correo_destino,db);
   if(r.affectedRows!==1)throw new HttpError(400,'El correo alternativo ha cambiado','EMAIL_CHANGED');
   await Recuperacion.marcarUsado(fila.id_recuperacion,db);
+  await Recovery.invalidar(fila.id_usuario,db);
  });
  return {mensaje:'Correo de recuperación verificado correctamente.'};
 }
-async function solicitarRecuperacion(correo){
- const respuesta={mensaje:'Si ese correo pertenece a una cuenta válida, recibirás instrucciones.'};
- const u=await Usuarios.buscarParaRecuperar(correo);
- if(!u)return respuesta;
- // Enviar únicamente al correo que ya está vinculado a la cuenta.
- const {token,hash}=tokenSeguro();
- await Recuperacion.invalidarAnteriores(u.id_usuario,'restablecer_password');
- await Recuperacion.crear({id_usuario:u.id_usuario,tipo:'restablecer_password',correo_destino:correo,token_hash:hash});
- try{await Correo.enlaceRecuperacion(correo,token);}
- catch(e){console.error('Error al enviar correo de recuperación:',e.message);/* Respuesta genérica para evitar enumeración de cuentas. */}
- return respuesta;
-}
-async function restablecer(token,nueva){
- // Hash costoso fuera de la transacción para mantener el bloqueo breve.
- const password_hash=await bcrypt.hash(nueva,12);
- await transaction(async db=>{
-  const fila=await Recuperacion.buscarTokenActivo(hashToken(token),'restablecer_password',db);
-  if(!fila)throw new HttpError(400,'Enlace inválido o expirado','INVALID_TOKEN');
-  const u=await Usuarios.buscarPorId(fila.id_usuario,db);
-  if(!u||u.estado!=='activo')throw new HttpError(400,'Cuenta no disponible','ACCOUNT_DISABLED');
-  const permitido=u.correo===fila.correo_destino||(u.correo_recuperacion===fila.correo_destino&&u.correo_recuperacion_verificado_en!==null);
-  if(!permitido)throw new HttpError(400,'El correo de recuperación cambió','EMAIL_CHANGED');
-  await Usuarios.cambiarPassword(u.id_usuario,password_hash,db);
-  await Recuperacion.invalidarAnteriores(u.id_usuario,'restablecer_password',db);
- });
- return {mensaje:'Contraseña actualizada. Inicia sesión con tu nueva contraseña.'};
-}
-module.exports={registrar,iniciarSesion,solicitarAlternativo,verificarAlternativo,solicitarRecuperacion,restablecer};
+module.exports={registrar,iniciarSesion,solicitarAlternativo,verificarAlternativo,solicitarRecuperacion:Recovery.solicitarRecuperacion,verificarCodigo:Recovery.verificarCodigo,restablecer:Recovery.restablecer};

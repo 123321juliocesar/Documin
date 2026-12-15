@@ -1,0 +1,40 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const nodemailer = require('nodemailer');
+const { env } = require('../config/env');
+
+test('SMTP usa las variables existentes, correo HTML personalizado, logotipo CID y tiempos acotados', async t => {
+  const previous = { smtp: env.smtp, create: nodemailer.createTransport };
+  const modulePath = require.resolve('../service/CorreoService'), cached = require.cache[modulePath];
+  let options, message;
+  env.smtp = { host: 'smtp.example.test', port: 587, secure: false, user: 'smtp-user', pass: 'test-only-secret', from: 'Documenta IA <mail@example.test>' };
+  const stream = previous.create({ streamTransport: true, buffer: true });
+  nodemailer.createTransport = config => { options = config; return { sendMail: async content => { message = content; return stream.sendMail(content); }, verify: async () => true }; };
+  delete require.cache[modulePath];
+  t.after(() => { env.smtp = previous.smtp; nodemailer.createTransport = previous.create; if (cached) require.cache[modulePath] = cached; else delete require.cache[modulePath]; });
+  const Correo = require('../service/CorreoService');
+  await Correo.codigoRecuperacion('backup@example.test', '<script>Prueba</script>', '012345');
+  assert.equal(options.host, env.smtp.host); assert.equal(options.auth.pass, env.smtp.pass);
+  assert.equal(options.requireTLS, true); assert.equal(options.tls.minVersion, 'TLSv1.2');
+  assert.equal(options.logger, false); assert.equal(options.debug, false);
+  assert.ok(options.connectionTimeout <= 15000); assert.ok(options.socketTimeout <= 15000);
+  assert.equal(message.to, 'backup@example.test'); assert.match(message.html, /012345/);
+  assert.match(message.html, /5 minutos/); assert.match(message.html, /Documenta IA/);
+  assert.equal(message.html.includes('<script>Prueba</script>'), false);
+  assert.equal(message.attachments[0].cid, 'documenta-logo');
+  assert.equal(message.attachments[0].content.subarray(1, 4).toString(), 'PNG');
+  assert.equal(await Correo.verificarConexion(), true);
+  await Correo.enlaceVerificacion('backup@example.test', 'a'.repeat(64), 'Ana');
+  assert.match(message.html, /Hola, Ana/); assert.match(message.text, /30 minutos/);
+});
+test('SMTP no configurado o fallido nunca simula envío ni devuelve credenciales', async t => {
+  const previous = { smtp: env.smtp, create: nodemailer.createTransport, dev: env.devEmailLog };
+  const modulePath = require.resolve('../service/CorreoService'), cached = require.cache[modulePath];
+  t.after(() => { env.smtp = previous.smtp; env.devEmailLog = previous.dev; nodemailer.createTransport = previous.create; if (cached) require.cache[modulePath] = cached; else delete require.cache[modulePath]; });
+  env.smtp = { host: '', user: '', pass: '', from: '' }; env.devEmailLog = true;
+  delete require.cache[modulePath]; const Correo = require('../service/CorreoService');
+  await assert.rejects(Correo.codigoRecuperacion('backup@example.test', 'Ana', '012345'), error => error.code === 'MAIL_UNAVAILABLE');
+  env.smtp = { host: 'smtp.example.test', user: 'test', pass: 'secret', from: 'mail@example.test' };
+  nodemailer.createTransport = () => ({ sendMail: async () => { throw new Error('SMTP secret should never leak'); } });
+  await assert.rejects(Correo.codigoRecuperacion('backup@example.test', 'Ana', '012345'), error => error.code === 'MAIL_DELIVERY_FAILED' && !error.message.includes('secret'));
+});

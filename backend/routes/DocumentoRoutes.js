@@ -8,6 +8,7 @@ r.use(autenticar);
 r.get('/',c.listar);
 r.post('/',validar(m.crear),c.crear);
 r.get('/:id',c.detalle);
+r.get('/:id/editor',c.editor);
 r.patch('/:id',validar(m.editar),c.editar);
 r.put('/:id/autoguardado',validar(m.autoguardar),c.autoguardar);
 r.post('/:id/guardar',c.guardar);

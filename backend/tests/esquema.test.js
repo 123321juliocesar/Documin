@@ -4,10 +4,10 @@ const fs=require('node:fs');
 const path=require('node:path');
 const {assertId,tokenSeguro,hashToken,safeName}=require('../utils/helpers');
 
-const requeridas=['roles','usuarios','tipos_documento','plantillas','documentos','versiones_documento','archivos_referencia','recuperaciones_password','ai_usage','ai_quota_requests'];
+const requeridas=['roles','usuarios','tipos_documento','plantillas','documentos','versiones_documento','archivos_referencia','recuperaciones_password','auth_rate_limits','ai_usage','ai_quota_requests'];
 const esquema=fs.readFileSync(path.join(__dirname,'../database/schema.sql'),'utf8');
 const tablas=new Map([...esquema.matchAll(/CREATE TABLE (\w+)\s*\(([\s\S]*?)\n\) ENGINE/gi)].map(([,nombre,cuerpo])=>[
- nombre,new Map([...cuerpo.matchAll(/^\s+(\w+)\s+((?:INT|BIGINT|VARCHAR|TEXT|JSON|TIMESTAMP|DATETIME|TINYINT|ENUM|CHAR)\b[^\n]*)/gmi)].map(([,columna,definicion])=>[columna,definicion]))
+ nombre,new Map([...cuerpo.matchAll(/^\s+(\w+)\s+((?:INT|BIGINT|SMALLINT|VARCHAR|TEXT|JSON|TIMESTAMP|DATETIME|TINYINT|ENUM|CHAR)\b[^\n]*)/gmi)].map(([,columna,definicion])=>[columna,definicion]))
 ]));
 
 test('El esquema local incluye las tablas actuales y las columnas que escriben los repositorios',()=>{
