@@ -159,7 +159,7 @@ const locale = Astro.currentLocale || 'es';
         const button = document.getElementById('voice-navigation');
         if (!button) return;
 
-        const privatePage = location.pathname === '/app';
+        const privatePage = location.pathname.replace(/\/+$/, '') === '/app';
         const SpeechRecognitionApi = window.SpeechRecognition || window.webkitSpeechRecognition;
         if (!privatePage || !SpeechRecognitionApi) return;
 
