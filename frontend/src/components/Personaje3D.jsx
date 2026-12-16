@@ -1,5 +1,16 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useReducedMotion } from 'motion/react';
+import { translate } from '../lib/i18n.js';
+
+const viewerLabels = {
+  'interaction-prompt': 'Usa el ratón, la pantalla táctil o las teclas de dirección para girar al osito.',
+  front: 'Vista frontal del osito', right: 'Vista derecha del osito',
+  back: 'Vista posterior del osito', left: 'Vista izquierda del osito',
+  'upper-front': 'Vista frontal superior del osito', 'upper-right': 'Vista derecha superior del osito',
+  'upper-back': 'Vista posterior superior del osito', 'upper-left': 'Vista izquierda superior del osito',
+  'lower-front': 'Vista frontal inferior del osito', 'lower-right': 'Vista derecha inferior del osito',
+  'lower-back': 'Vista posterior inferior del osito', 'lower-left': 'Vista izquierda inferior del osito',
+};
 
 export default function Personaje3D() {
   const reducedMotion = useReducedMotion();
@@ -9,18 +20,27 @@ export default function Personaje3D() {
   useEffect(() => {
     let active = true;
     const element = viewer.current;
-    const loaded = () => { if (active) setStatus("ready"); };
+    const updateLanguage = () => {
+      if (!active || !customElements.get('model-viewer')) return;
+      const locale = document.documentElement.dataset.locale || 'es';
+      element.a11y = Object.fromEntries(Object.entries(viewerLabels).map(([key, value]) => [key, translate(value, locale)]));
+      element.shadowRoot?.querySelector('[role="region"][aria-label]')?.setAttribute('aria-label', translate('Avisos del modelo 3D', locale));
+    };
+    const loaded = () => { if (active) { updateLanguage(); setStatus("ready"); } };
     const failed = () => { if (active) setStatus("error"); };
     setStatus("loading");
     element.addEventListener("load", loaded);
     element.addEventListener("error", failed);
+    document.addEventListener('documenta:locale-change', updateLanguage);
     import("@google/model-viewer").then(() => {
+      updateLanguage();
       if (active && element.loaded) loaded();
     }).catch(failed);
     return () => {
       active = false;
       element.removeEventListener("load", loaded);
       element.removeEventListener("error", failed);
+      document.removeEventListener('documenta:locale-change', updateLanguage);
     };
   }, [attempt]);
   return (
