@@ -1,4 +1,5 @@
 import React,{lazy,Suspense,useCallback,useEffect,useState} from 'react';
+import BrandMark from './BrandMark.jsx';
 import {FileText,LayoutDashboard,Library,FolderOpen,FileClock,Settings,HelpCircle,LogOut,Plus,ShieldCheck,Users,Tags,PanelLeftClose,Menu,ChevronRight,Bell,AlertCircle,CheckCircle2,Info,Archive,Sparkles} from '../lib/icons.jsx';
 import { api,clearSession,getSession,saveSession,isAdmin } from '../lib/api.js';
 import { emitFeedback } from '../lib/multimodal/feedback.js';
@@ -66,7 +67,7 @@ export default function AppShell(){
   return <div className={'app-layout'+(sidebarCollapsed?' sidebar-collapsed':'')}>
     {isMobile&&mobileOpen&&<button className="sidebar-backdrop" aria-label="Cerrar menú de navegación" onClick={()=>setMobileOpen(false)}/>}
     <aside id="menu-lateral" className={'sidebar '+(mobileOpen?'open':'')} aria-label="Menú lateral" aria-hidden={!sidebarOpen} inert={!sidebarOpen}>
-      <a href="/app" className="logo" onClick={e=>{e.preventDefault();nav('inicio');}}><span className="logo-mark"><FileText size={21}/></span>Documenta IA</a>
+      <a href="/app" className="logo" onClick={e=>{e.preventDefault();nav('inicio');}}><BrandMark/>Documenta IA</a>
       <div className="sidebar-label">Mi espacio</div>
       <nav aria-label="Principal">{mainMenu.map(i=><button key={i.key} title={i.name} type="button" className="nav-item" aria-current={route.view===i.key?'page':undefined} onClick={()=>nav(i.key)}><i.icon size={17}/><span>{i.name}</span>{i.count>0&&<span className="nav-badge">{i.count}</span>}</button>)}</nav>
       {admin&&<><div className="sidebar-label">Administrador</div><button type="button" className="nav-item" title="Administración" aria-current={route.view==='administracion'?'page':undefined} onClick={()=>nav('administracion')}><ShieldCheck size={17}/><span>Administración</span></button></>}

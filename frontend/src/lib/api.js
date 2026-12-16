@@ -21,7 +21,7 @@ export function clearSession() {
 }
 export const isAdmin = (user) => user?.rol === 'Administrador' || user?.rol_nombre === 'Administrador';
 export class ApiError extends Error { constructor(message, status, code, extras) { super(message); this.name='ApiError'; this.status=status; this.code=code; this.extras=extras; } }
-export async function request(path, { method = 'GET', body, auth = true, signal, headers = {}, timeoutMs = 0 } = {}) {
+export async function request(path, { method = 'GET', body, auth = true, signal, headers = {}, timeoutMs = 0, credentials = 'same-origin' } = {}) {
   const token = getSession()?.token;
   if (auth && !token) throw new ApiError('Debes iniciar sesión para continuar', 401, 'UNAUTHORIZED');
   const readKey=method==='GET'&&!signal?`${auth?token:'public'}:${path}`:null;
@@ -43,7 +43,7 @@ export async function request(path, { method = 'GET', body, auth = true, signal,
     try {
       let response;
       try {
-        response = await fetch(BASE + path, { method, body: multipart ? body : body === undefined ? undefined : JSON.stringify(body), headers:h, signal:controller?.signal || signal, cache:'no-store' });
+        response = await fetch(BASE + path, { method, body: multipart ? body : body === undefined ? undefined : JSON.stringify(body), headers:h, signal:controller?.signal || signal, cache:'no-store', credentials });
       } catch(e) { if(e.name==='AbortError') throw e; throw new ApiError('No se pudo contactar con el servidor. Verifica tu conexión e inténtalo de nuevo.', 0, 'NETWORK'); }
       if (!response.ok) {
         const raw = await response.json().catch(()=>null);
@@ -89,6 +89,8 @@ export async function fetchBlob(path, signal) {
   return response.blob();
 }
 export const api = {
+  googleStartUrl: (modo='login',recordar=false) => `${BASE}/auth/google?${new URLSearchParams({modo,recordar:recordar?'1':'0'})}`,
+  googleSession: () => request('/auth/google/sesion',{method:'POST',auth:false,credentials:'include',body:{},timeoutMs:20000}),
   register: (v) => request('/auth/registro',{method:'POST',body:v,auth:false}),
   login: (v) => request('/auth/login',{method:'POST',body:v,auth:false}),
   forgot: (correo,signal) => request('/auth/olvide-password',{method:'POST',body:{correo},auth:false,signal,timeoutMs:20000}),

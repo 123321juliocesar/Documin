@@ -22,7 +22,7 @@ const locale = Astro.currentLocale || 'es';
     <meta name="description" content={description} />
     <meta name="robots" content={privatePage ? 'noindex,nofollow' : 'index,follow,max-image-preview:large'} />
     {canonicalUrl && <link rel="canonical" href={canonicalUrl} />}
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link id="documenta-favicon" rel="icon" type="image/svg+xml" href="/brand-mark.svg" />
     <meta property="og:locale" content={locale === 'qu' ? 'qu' : 'es_PE'} />
     <meta property="og:type" content="website" />
     <meta property="og:title" content={title} />
@@ -113,6 +113,7 @@ const locale = Astro.currentLocale || 'es';
 
         const updateButton = () => {
           const isDark = document.documentElement.dataset.theme === 'dark';
+          document.getElementById('documenta-favicon')?.setAttribute('href', isDark ? '/brand-mark-dark.svg' : '/brand-mark.svg');
           button.textContent = isDark ? '☀' : '☾';
           button.setAttribute('aria-label', isDark ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro');
           button.title = isDark ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro';

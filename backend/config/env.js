@@ -58,6 +58,11 @@ const env = {
   frontendUrl: (process.env.FRONTEND_URL || 'http://localhost:3002').replace(/\/$/, ''),
   jwtSecret: process.env.JWT_SECRET || '',
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || '1h',
+  google: {
+    clientId: process.env.GOOGLE_CLIENT_ID || '',
+    clientSecret: process.env.GOOGLE_CLIENT_SECRET || '',
+    callbackUrl: process.env.GOOGLE_CALLBACK_URL || '',
+  },
   recoveryHmacSecret: process.env.RECOVERY_HMAC_SECRET || '',
   db: {
     host: process.env.DB_HOST || '127.0.0.1',

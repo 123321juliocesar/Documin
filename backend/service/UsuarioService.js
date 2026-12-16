@@ -12,7 +12,7 @@ async function actualizarPerfil(id,data){return usuarioPublico(await Usuarios.ac
 async function cambiarPassword(id,actual,nueva){
  await require('../config/db').transaction(async db=>{
   const u=await Usuarios.bloquear(id,db);
-  if(!u||!await bcrypt.compare(actual,u.password_hash))throw new HttpError(400,'Contraseña actual incorrecta','WRONG_PASSWORD');
+  if(!u||!u.password_hash||!await bcrypt.compare(actual,u.password_hash))throw new HttpError(400,u&&!u.password_hash?'Esta cuenta utiliza Google y no tiene una contraseña configurada.':'Contraseña actual incorrecta','WRONG_PASSWORD');
   await Usuarios.cambiarPassword(id,await bcrypt.hash(nueva,12),db);
   await require('./PasswordRecoveryService').invalidar(id,db);
  });

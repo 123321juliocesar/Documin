@@ -24,13 +24,17 @@ async function iniciarSesion({correo,password}){
  const hash=usuario?.password_hash||'$2a$12$LQv3c1yqBWVHxkd0LHAkCOu0Lsw.aQ9G5R4M9W.j9BKk5nCYvS7V.';
  const correcto=await bcrypt.compare(password,hash);
  if(!usuario||!correcto||usuario.estado!=='activo')throw new HttpError(401,'Credenciales incorrectas','INVALID_CREDENTIALS');
+ return crearSesion(usuario);
+}
+function crearSesion(usuario){
+ if(!usuario||usuario.estado!=='activo')throw new HttpError(401,'Cuenta no disponible. Contacta con la administración.','ACCOUNT_UNAVAILABLE');
  const token=jwt.sign({sv:Number(usuario.version_sesion||0)},env.jwtSecret,{algorithm:'HS256',subject:String(usuario.id_usuario),expiresIn:env.jwtExpiresIn});
  return {token,tipo:'Bearer',usuario:usuarioPublico(usuario)};
 }
 async function solicitarAlternativo(idUsuario,correo,passwordActual,ip){
  const u=await Usuarios.buscarPorId(idUsuario);
  if(!u)throw new HttpError(404,'Usuario no encontrado');
- if(!await bcrypt.compare(passwordActual,u.password_hash))throw new HttpError(400,'Contraseña actual incorrecta','WRONG_PASSWORD');
+ if(!u.password_hash||!await bcrypt.compare(passwordActual,u.password_hash))throw new HttpError(400,u.password_hash?'Contraseña actual incorrecta':'Esta cuenta utiliza Google y no tiene una contraseña configurada.','WRONG_PASSWORD');
  if(u.correo===correo)throw new HttpError(400,'El correo alternativo debe ser diferente al principal');
  const vinculado=await Usuarios.buscarCorreoVinculado(correo);
  if(vinculado && Number(vinculado.id_usuario)!==Number(idUsuario))throw new HttpError(409,'El correo ya está asociado a otra cuenta','EMAIL_IN_USE');
@@ -74,4 +78,4 @@ async function verificarAlternativo(token){
  });
  return {mensaje:'Correo de recuperación verificado correctamente.'};
 }
-module.exports={registrar,iniciarSesion,solicitarAlternativo,verificarAlternativo,solicitarRecuperacion:Recovery.solicitarRecuperacion,verificarCodigo:Recovery.verificarCodigo,restablecer:Recovery.restablecer};
+module.exports={registrar,iniciarSesion,crearSesion,solicitarAlternativo,verificarAlternativo,solicitarRecuperacion:Recovery.solicitarRecuperacion,verificarCodigo:Recovery.verificarCodigo,restablecer:Recovery.restablecer};

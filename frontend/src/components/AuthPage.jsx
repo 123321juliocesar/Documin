@@ -4,6 +4,10 @@ import {api,getSession,saveSession} from '../lib/api.js';
 import {emitFeedback} from '../lib/multimodal/feedback.js';
 import {Skeleton} from './UI.jsx';
 import PasswordRecoveryForm from './PasswordRecoveryForm.jsx';
+import BrandMark from './BrandMark.jsx';
+import Personaje3D from './Personaje3D.jsx';
+import GoogleMark from './GoogleMark.jsx';
+import {googleErrors} from '../lib/googleAuth.js';
 
 const views={
  login:{flag:'BIENVENIDO DE NUEVO',title:'Qué bueno verte de nuevo.',subtitle:'Ingresa para continuar donde dejaste tus documentos.'},
@@ -15,6 +19,7 @@ const views={
 export default function AuthPage({mode='login'}) {
  const [form,setForm]=useState({nombres:'',apellidos:'',correo:'',password:'',passwordNueva:'',repeat:''});
  const [show,setShow]=useState(false),[recordar,setRecordar]=useState(false),[busy,setBusy]=useState(false);
+ const [googleBusy,setGoogleBusy]=useState(false);
  const [error,setError]=useState(''),[notice,setNotice]=useState(''),[verified,setVerified]=useState(false),[verifying,setVerifying]=useState(false),[verifyAttempt,setVerifyAttempt]=useState(0);
  const [shakeCount,setShakeCount]=useState(0);
  const invalidEventPending=useRef(false);
@@ -34,6 +39,11 @@ export default function AuthPage({mode='login'}) {
   window.setTimeout(()=>{invalidEventPending.current=false;},0);
  }
  useEffect(()=>{if(getSession()?.token&&['login','register'].includes(mode))location.replace('/app');},[mode]);
+ useEffect(()=>{
+  if(!['login','register'].includes(mode))return;
+  const code=new URLSearchParams(window.location.search).get('google_error');
+  if(code&&Object.hasOwn(googleErrors,code))setError(googleErrors[code]);
+ },[mode]);
  useEffect(()=>{if(mode!=='verify')return;if(!token){setError('El enlace de verificación no contiene un token válido.');return;}
   let active=true;const controller=new AbortController();setError('');setVerifying(true);
   api.verifyAlt(token,controller.signal).then(r=>{if(active){setVerified(true);setNotice(r.mensaje||'Correo verificado correctamente.');}}).catch(e=>{if(active&&e.name!=='AbortError')setError(e.message);}).finally(()=>{if(active)setVerifying(false);});
@@ -53,28 +63,31 @@ export default function AuthPage({mode='login'}) {
  }
  useEffect(()=>{if(mode==='login'&&new URLSearchParams(window.location.search).get('recuperada')==='1')setNotice('Contraseña actualizada. Inicia sesión con tu nueva contraseña.');},[mode]);
  const passLength=(mode==='reset'?form.passwordNueva:form.password).length;
+ const accountMode=['login','register'].includes(mode);
  return <div className="auth-v2">
   <aside className="auth-v2-panel" aria-label="Información sobre Documenta IA">
-   <a href="/" className="brand-mark auth-v2-brand"><span className="brand-symbol" aria-hidden="true">▤</span>Documenta IA</a>
-   <div className="auth-v2-panel-main"><div className="auth-v2-overline"><span className="mini-dot" aria-hidden="true"/> TU ESPACIO, TUS DOCUMENTOS</div><h1>Ideas claras.<br/><span>Documentos mejores.</span></h1><p>Desde la primera idea hasta el último detalle, trabajas con la tranquilidad de tener todo en un mismo lugar.</p>
-    <div className="auth-preview" aria-hidden="true"><div className="auth-preview-heading"><span>▤</span> Documento de ejemplo <span className="auth-preview-dots">● ● ●</span></div><div className="auth-preview-body"><small>DOCUMENTO FORMAL</small><h3>Contrato de servicios</h3><div className="auth-preview-line wide"/><div className="auth-preview-line"/><div className="auth-preview-line short"/><div className="auth-preview-line wide"/><div className="auth-preview-line"/><div className="auth-preview-line short"/></div><div className="auth-preview-bubble">✓ Guardado automáticamente</div></div>
+   <a href="/" className="brand-mark auth-v2-brand"><BrandMark/>Documenta IA</a>
+   <div className={`auth-v2-panel-main${accountMode?' auth-v2-panel-mascot':''}`}><div className="auth-v2-overline"><span className="mini-dot" aria-hidden="true"/> TU ESPACIO, TUS DOCUMENTOS</div>
+    {!accountMode&&<><h1>Ideas claras.<br/><span>Documentos mejores.</span></h1><p>Desde la primera idea hasta el último detalle, trabajas con la tranquilidad de tener todo en un mismo lugar.</p></>}
+    {accountMode?<div className="auth-character"><Personaje3D/></div>:<div className="auth-preview" aria-hidden="true"><div className="auth-preview-heading"><span>▤</span> Documento de ejemplo <span className="auth-preview-dots">● ● ●</span></div><div className="auth-preview-body"><small>DOCUMENTO FORMAL</small><h3>Contrato de servicios</h3><div className="auth-preview-line wide"/><div className="auth-preview-line"/><div className="auth-preview-line short"/><div className="auth-preview-line wide"/><div className="auth-preview-line"/><div className="auth-preview-line short"/></div><div className="auth-preview-bubble">✓ Guardado automáticamente</div></div>}
    </div>
    <div className="auth-v2-panel-bottom"><ShieldCheck size={18}/> Tus documentos. Tu control.</div>
   </aside>
   <main className="auth-v2-main" id="contenido-principal">
    <div className="auth-v2-top"><a href="/" className="back-link"><ArrowLeft size={17}/> Volver al inicio</a><span className="auth-v2-help">¿Necesitas ayuda? <a href="/#preguntas">Ver preguntas</a></span></div>
    <div className="auth-v2-form-container">
-    <div className="auth-v2-mobile-brand"><a href="/" className="brand-mark"><span className="brand-symbol">▤</span> Documenta IA</a></div>
+    <div className="auth-v2-mobile-brand"><a href="/" className="brand-mark"><BrandMark/> Documenta IA</a></div>
     {['login','register'].includes(mode)&&<nav className="auth-v2-tabs" aria-label="Acceso a la cuenta"><a href="/ingresar" className={mode==='login'?'current':''} aria-current={mode==='login'?'page':undefined}>Iniciar sesión</a><a href="/registro" className={mode==='register'?'current':''} aria-current={mode==='register'?'page':undefined}>Crear cuenta</a></nav>}
     {!recoveryMode&&<div className="auth-v2-heading"><div className="overline">{view.flag}</div><h2>{view.title}</h2><p>{view.subtitle}</p></div>}
     {error&&<div role="alert" className="notice error auth-v2-alert"><span aria-hidden="true">!</span>{error}</div>}
     {notice&&<div role="status" className="notice success auth-v2-alert"><CheckCircle2 size={18}/>{notice} {mode==='register'&&<a href="/ingresar" className="inline-link">Inicia sesión aquí</a>}</div>}
+    {accountMode&&<><button type="button" className="btn btn-outline btn-full auth-google" disabled={busy||googleBusy} aria-busy={googleBusy} onClick={()=>{setGoogleBusy(true);window.location.assign(api.googleStartUrl(mode,recordar));}}>{googleBusy?<LoaderCircle className="rotate-loading" size={20}/>:<GoogleMark/>}{googleBusy?'Conectando con Google…':'Continuar con Google'}</button><div className="auth-google-divider"><span>o continúa con tu correo</span></div></>}
     {mode==='verify'?<>{verifying?<div className="form-skeleton" role="status" aria-live="polite" aria-busy="true"><span className="sr-only">Comprobando enlace de verificación...</span><Skeleton style={{width:'90%'}}/><Skeleton style={{width:'72%'}}/></div>:<><p className="auth-v2-body-message">{verified?'Tu correo de recuperación está verificado.':'Puedes regresar a tu cuenta para solicitar otra verificación si el enlace expiró.'}</p>{error&&token&&<button type="button" className="btn btn-outline btn-full" onClick={()=>setVerifyAttempt(attempt=>attempt+1)}>Reintentar verificación</button>}</>}<a className="btn btn-primary btn-full" href="/ingresar">Ir al inicio de sesión <ArrowRight size={18}/></a></>:recoveryMode?<PasswordRecoveryForm/>:<form onSubmit={submit} onInvalid={handleInvalid} className="auth-v2-form">
      {mode==='register'&&<div className="auth-v2-name-grid"><div className="form-field"><label htmlFor={baseId+'nombres'}>Nombres</label><input id={baseId+'nombres'} className="input" autoComplete="given-name" required minLength={2} maxLength={100} placeholder="Tus nombres" {...field('nombres')}/></div><div className="form-field"><label htmlFor={baseId+'apellidos'}>Apellidos</label><input id={baseId+'apellidos'} className="input" autoComplete="family-name" required minLength={2} maxLength={100} placeholder="Tus apellidos" {...field('apellidos')}/></div></div>}
      {['login','register'].includes(mode)&&<div className="form-field"><label htmlFor={baseId+'correo'}>Correo electrónico</label><div className="field-icon-wrap"><Mail size={19}/><input id={baseId+'correo'} className="input" type="email" autoComplete="email" required maxLength={150} inputMode="email" placeholder="nombre@correo.com" {...field('correo')}/></div></div>}
      {['login','register'].includes(mode)&&<div className="form-field"><div className="field-heading"><label htmlFor={baseId+'password'}>Contraseña</label>{mode==='login'&&<a href="/recuperar" className="inline-link">¿Olvidaste tu contraseña?</a>}</div><div className="field-icon-wrap has-trailing"><LockKeyhole size={19}/><input id={baseId+'password'} className="input" autoComplete={mode==='login'?'current-password':'new-password'} type={show?'text':'password'} required minLength={mode==='register'?10:1} maxLength={100} placeholder="Ingresa tu contraseña" {...field('password')}/><button type="button" aria-label={show?'Ocultar contraseña':'Mostrar contraseña'} aria-pressed={show} title={show?'Ocultar contraseña':'Mostrar contraseña'} onClick={()=>setShow(v=>!v)}>{show?<EyeOff size={20}/>:<Eye size={20}/>}</button></div>{mode==='register'&&<div className="password-guidance"><span className={passLength>=10?'valid':''} aria-hidden="true">{passLength>=10?'✓':'○'}</span> Mínimo 10 caracteres</div>}</div>}
      {mode==='login'&&<label className="auth-check"><input type="checkbox" checked={recordar} onChange={e=>setRecordar(e.target.checked)}/> Recordarme en este dispositivo</label>}
-     <button type="submit" disabled={busy} aria-busy={busy} className={`btn btn-primary btn-full auth-v2-submit${shakeCount?` auth-submit-shake-${shakeCount%2}`:''}`}>{busy?<><LoaderCircle className="rotate-loading" size={20}/> Procesando…</>:<>{({login:'Entrar a mi espacio',register:'Crear mi cuenta',forgot:'Enviar enlace de recuperación',reset:'Cambiar contraseña'})[mode]}<ArrowRight size={19}/></>}</button>
+     <button type="submit" disabled={busy||googleBusy} aria-busy={busy} className={`btn btn-primary btn-full auth-v2-submit${shakeCount?` auth-submit-shake-${shakeCount%2}`:''}`}>{busy?<><LoaderCircle className="rotate-loading" size={20}/> Procesando…</>:<>{({login:'Entrar a mi espacio',register:'Crear mi cuenta',forgot:'Enviar enlace de recuperación',reset:'Cambiar contraseña'})[mode]}<ArrowRight size={19}/></>}</button>
      {mode==='register'&&<p className="auth-v2-legal">Al registrarte, aceptas utilizar la IA como apoyo de redacción. Revisa el contenido antes de usarlo.</p>}
     </form>}
     {['login','register'].includes(mode)&&<p className="auth-v2-switch">{mode==='login'?<>¿Aún no tienes una cuenta? <a href="/registro">Regístrate</a></>:<>¿Ya tienes una cuenta? <a href="/ingresar">Inicia sesión</a></>}</p>}

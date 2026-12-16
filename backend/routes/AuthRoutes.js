@@ -1,13 +1,17 @@
 const {Router}=require('express');
 const c=require('../controller/AuthController');
+const google=require('../controller/GoogleAuthController');
 const v=require('../middleware/validar');
 const m=require('../model/Usuario');
 const {autenticar}=require('../middleware/autorizacion');
-const {authLimit,mailLimit,recoverySendLimit,recoveryVerifyLimit,recoveryResetLimit}=require('../middleware/limites');
+const {authLimit,googleLimit,mailLimit,recoverySendLimit,recoveryVerifyLimit,recoveryResetLimit}=require('../middleware/limites');
 const r=Router();
 r.use((req,res,next)=>{res.set('Cache-Control','no-store');res.set('Referrer-Policy','no-referrer');next();});
 r.post('/registro',authLimit,v(m.registro),c.registrar);
 r.post('/login',authLimit,v(m.login),c.login);
+r.get('/google',googleLimit,google.iniciar);
+r.get('/google/callback',googleLimit,google.callback);
+r.post('/google/sesion',googleLimit,google.sesion);
 r.post('/correo-alternativo',autenticar,mailLimit,v(m.solicitudCorreoAlternativo),c.solicitarAlternativo);
 r.post('/verificar-correo-alternativo',mailLimit,v(m.verificarToken),c.verificarAlternativo);
 r.post('/olvide-password',recoverySendLimit,v(m.olvidePassword),c.olvidePassword);

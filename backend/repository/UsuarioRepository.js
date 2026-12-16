@@ -1,7 +1,7 @@
 const { pool } = require('../config/db');
 const SELECT = `SELECT u.*, r.nombre AS rol FROM usuarios u JOIN roles r ON r.id_rol=u.id_rol`;
 const buscarPorId = async (id, db=pool) => (await db.query(`${SELECT} WHERE u.id_usuario=?`, [id]))[0][0] || null;
-const buscarCorreoVinculado = async correo => (await pool.execute('SELECT id_usuario FROM usuarios WHERE correo=? OR correo_recuperacion=? LIMIT 1',[correo,correo]))[0][0] || null;
+const buscarCorreoVinculado = async (correo,db=pool) => (await db.execute('SELECT id_usuario FROM usuarios WHERE correo=? OR correo_recuperacion=? LIMIT 1',[correo,correo]))[0][0] || null;
 const buscarPorCorreo = async (correo, db=pool) => (await db.query(`${SELECT} WHERE u.correo=?`, [correo]))[0][0] || null;
 const buscarParaRecuperar = async (correo, db=pool) => (await db.query(`${SELECT} WHERE u.estado='activo' AND u.correo_recuperacion=? AND u.correo_recuperacion_verificado_en IS NOT NULL LIMIT 1`, [correo]))[0][0] || null;
 const bloquear = async(id,db)=>(await db.query(`${SELECT} WHERE u.id_usuario=? FOR UPDATE`,[id]))[0][0]||null;
@@ -18,7 +18,7 @@ const actualizarPerfil = async (id, {nombres,apellidos}) => {
   return buscarPorId(id);
 };
 const lista = async () => (await pool.query(`${SELECT} ORDER BY u.fecha_registro DESC LIMIT 500`))[0];
-const rolNombre = async nombre => (await pool.execute('SELECT * FROM roles WHERE nombre=?', [nombre]))[0][0] || null;
+const rolNombre = async (nombre,db=pool) => (await db.execute('SELECT * FROM roles WHERE nombre=?', [nombre]))[0][0] || null;
 const listarRoles = async () => (await pool.query('SELECT * FROM roles ORDER BY id_rol'))[0];
 const cambiarRol = async(id,rol) => pool.execute('UPDATE usuarios SET id_rol=? WHERE id_usuario=?',[rol,id]);
 const cambiarEstado = async(id,estado) => pool.execute('UPDATE usuarios SET estado=? WHERE id_usuario=?',[estado,id]);

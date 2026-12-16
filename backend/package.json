@@ -15,6 +15,7 @@
     "admin": "node scripts/crearAdmin.js",
     "migrate:cloudinary-private": "node scripts/migrarCloudinaryPrivado.js",
     "migrate:recovery": "node scripts/migrarRecuperacion.js",
+    "migrate:google": "node scripts/migrarGoogle.js",
     "smtp:verify": "node scripts/verificarSmtp.js"
   },
   "dependencies": {
@@ -28,6 +29,7 @@
     "dotenv": "^16.6.1",
     "express": "^5.1.0",
     "express-rate-limit": "^8.0.0",
+    "google-auth-library": "^11.4.1",
     "helmet": "^8.0.0",
     "jsonwebtoken": "^9.0.2",
     "mammoth": "^1.9.0",
