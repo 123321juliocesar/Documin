@@ -1,4 +1,5 @@
 const { env } = require('../config/env');
+const { createHash } = require('node:crypto');
 const Archivos = require('../repository/ArchivoRepository');
 const Plantillas = require('../repository/PlantillaRepository');
 const Storage = require('./AlmacenamientoService');
@@ -100,7 +101,11 @@ function resolveProvider(requestedProvider) {
   if (typeof provider !== 'string' || !Object.hasOwn(providers, provider)) {
     throw new HttpError(400, 'Proveedor de IA inválido', 'INVALID_AI_PROVIDER');
   }
-  return provider;
+  // Se acepta el campo anterior por compatibilidad, conservando la prioridad de Gemini.
+  if (env.aiDefaultProvider !== 'gemini' || env.aiFallbackProvider !== 'openai') {
+    throw new HttpError(503, 'Revisa la configuración de los proveedores de IA', 'AI_ROUTING_NOT_CONFIGURED');
+  }
+  return env.aiDefaultProvider;
 }
 
 function providerList() {
@@ -328,9 +333,12 @@ function schemaForFields(fields) {
 function mapProviderError(error, provider) {
   const status = Number(error.status || error.statusCode);
   const code = typeof error.code === 'string' ? error.code : '';
+  if (provider === 'gemini' && confirmedGeminiQuota(error)) return new HttpError(
+    429, 'El asistente no está disponible por el momento. Inténtalo más tarde.', 'AI_PROVIDER_QUOTA_EXHAUSTED',
+  );
   if (status === 429) return new HttpError(
     429,
-    `La cuota real de ${providers[provider].name} fue alcanzada. Revisa los límites de su cuenta o API; es independiente de los límites internos de Documin.`,
+    'El asistente está recibiendo muchas solicitudes. Inténtalo más tarde.',
     'AI_PROVIDER_RATE_LIMITED',
   );
   if (status === 401 || status === 403) return new HttpError(503, `No se pudo autenticar con ${providers[provider].name}; revisa su clave de API`, 'AI_PROVIDER_AUTH_FAILED');
@@ -341,8 +349,60 @@ function mapProviderError(error, provider) {
   return new HttpError(502, `No se pudo completar la solicitud con ${providers[provider].name}`, 'AI_PROVIDER_REQUEST_FAILED');
 }
 
-async function execute({
-  provider: requestedProvider,
+function confirmedGeminiQuota(error) {
+  // ApiError de @google/genai conserva el JSON original en message. Nunca se registra ese cuerpo.
+  const status = Number(error.status || error.statusCode);
+  if (![402, 429].includes(status) || error instanceof HttpError) return false;
+  // Gemini define HTTP 402 como saldo Prepay agotado; 401/403 nunca habilitan respaldo.
+  if (status === 402) return true;
+  let body = error.error;
+  if (!body) {
+    try { const parsed = JSON.parse(error.message); body = parsed.error || parsed; } catch { /* Sin evidencia estructurada, no hay fallback. */ }
+  }
+  const codes = [body?.status, body?.code, error.code];
+  return codes.some(code => ['RESOURCE_EXHAUSTED', 'quota_exceeded', 'rate_limit_exceeded'].includes(code))
+    || (Array.isArray(body?.details) && body.details.some(detail =>
+      detail?.['@type'] === 'type.googleapis.com/google.rpc.QuotaFailure' && detail.violations?.length > 0));
+}
+
+function quotaUnavailable(error) {
+  if (!['AI_INTERNAL_QUOTA_EXCEEDED', 'AI_PROVIDER_QUOTA_EXHAUSTED', 'AI_PROVIDER_RATE_LIMITED'].includes(error.code)) return error;
+  return new HttpError(error.status, 'El asistente no está disponible por el momento. Inténtalo más tarde.', error.code, error.details);
+}
+
+async function execute(input) {
+  const provider = resolveProvider(input.provider);
+  assertProviderConfigured(provider);
+  if (input.signal?.aborted) throw new HttpError(499, 'Se canceló la solicitud de IA', 'AI_REQUEST_CANCELLED');
+  const requestId = AIQuota.normalizeRequestId(input.requestId);
+  const timeoutMs = input.operation === 'template_analysis'
+    ? (env.aiTemplateAnalysisTimeoutMs || 45000) : (env.aiRequestTimeoutMs || 60000);
+  // Un único plazo para la consulta completa, incluyendo el cambio de proveedor.
+  const deadlineAt = Date.now() + timeoutMs;
+  try {
+    return await executeAttempt({ ...input, provider, requestId, usageRequestId: requestId, deadlineAt });
+  } catch (error) {
+    if (!['AI_INTERNAL_QUOTA_EXCEEDED', 'AI_PROVIDER_QUOTA_EXHAUSTED'].includes(error.code)) throw error;
+    if (input.signal?.aborted) throw new HttpError(499, 'Se canceló la solicitud de IA', 'AI_REQUEST_CANCELLED');
+    if (!providers[env.aiFallbackProvider].key()) throw new HttpError(
+      503, 'El asistente no está disponible por el momento. Inténtalo más tarde.', 'AI_FALLBACK_NOT_CONFIGURED',
+    );
+    // La reserva raíz impide repetir la consulta aunque cambie de proveedor. Solo un rechazo
+    // confirmado por Gemini necesita otra fila: conserva su intento y cuenta OpenAI por separado.
+    const fallbackRequestId = error.code === 'AI_PROVIDER_QUOTA_EXHAUSTED'
+      ? `fallback:${createHash('sha256').update(requestId).digest('hex')}` : requestId;
+    try {
+      return await executeAttempt({
+        ...input, provider: env.aiFallbackProvider, requestId: fallbackRequestId, usageRequestId: requestId, deadlineAt,
+      });
+    } catch (fallbackError) {
+      throw quotaUnavailable(fallbackError);
+    }
+  }
+}
+
+async function executeAttempt({
+  provider,
   operation,
   userId,
   documentId,
@@ -352,11 +412,13 @@ async function execute({
   temperature,
   userRole,
   requestId,
+  usageRequestId,
+  deadlineAt,
   signal,
 }) {
-  const provider = resolveProvider(requestedProvider);
   assertProviderConfigured(provider);
   if (signal?.aborted) throw new HttpError(499, 'Se canceló la solicitud de IA', 'AI_REQUEST_CANCELLED');
+  if (Date.now() >= deadlineAt) throw new HttpError(504, 'La consulta tardó demasiado. Inténtalo de nuevo.', 'AI_PROVIDER_TIMEOUT');
   const reservation = await AIQuota.reserve({
     userId,
     userRole,
@@ -365,9 +427,8 @@ async function execute({
     requestId,
   });
   const model = providers[provider].model();
-  const timeoutMs = operation === 'template_analysis'
-    ? (env.aiTemplateAnalysisTimeoutMs || 45000)
-    : (env.aiRequestTimeoutMs || 60000);
+  const timeoutMs = deadlineAt - Date.now();
+  if (timeoutMs <= 0) throw new HttpError(504, 'La consulta tardó demasiado. Inténtalo de nuevo.', 'AI_PROVIDER_TIMEOUT');
   const controller = new AbortController();
   const cancel = () => controller.abort();
   signal?.addEventListener('abort', cancel, { once: true });
@@ -417,7 +478,7 @@ async function execute({
   try {
     await AIUsage.registrar({
       userId,
-      requestId: reservation.requestId,
+      requestId: usageRequestId,
       documentId,
       provider,
       model: response.model || model,

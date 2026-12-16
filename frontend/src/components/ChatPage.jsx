@@ -1,7 +1,7 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {Mic,Send,Sparkles} from '../lib/icons.jsx';
 import {api} from '../lib/api.js';
-import {formatAiQuota,formatAiQuotaError} from '../lib/aiQuota.js';
+import {formatAiQuotaError} from '../lib/aiQuota.js';
 import {Skeleton} from './UI.jsx';
 
 const bienvenida={
@@ -30,7 +30,7 @@ export default function ChatPage({navigate,notify,refresh}){
   setBusy(true);
   try{
    const result=await api.chat({mensaje,historial});
-   setMessages(current=>[...current,{role:'assistant',content:[result.respuesta,formatAiQuota(result.quota)].filter(Boolean).join('\n\n')}]);
+   setMessages(current=>[...current,{role:'assistant',content:result.respuesta}]);
    if(result.plantilla){
     notify(`Encontré la plantilla “${result.plantilla.nombre}”. Creando tu borrador...`,'info');
     const documento=await api.newDoc({

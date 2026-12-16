@@ -84,6 +84,7 @@ const env = {
   openaiKey: process.env.OPENAI_API_KEY || '',
   openaiModel: process.env.OPENAI_MODEL || 'gpt-4.1-mini',
   aiDefaultProvider: (process.env.AI_DEFAULT_PROVIDER || 'gemini').trim().toLowerCase(),
+  aiFallbackProvider: (process.env.AI_FALLBACK_PROVIDER || 'openai').trim().toLowerCase(),
   aiRequestTimeoutMs: quotaLimit('AI_REQUEST_TIMEOUT_MS', 60000),
   aiTemplateAnalysisTimeoutMs: quotaLimit('AI_TEMPLATE_ANALYSIS_TIMEOUT_MS', 45000),
   aiQuotaLimits: aiQuotaLimits(),
@@ -101,7 +102,8 @@ const env = {
 function validateEnv() {
   if (env.jwtSecret.length < 32 || env.jwtSecret.startsWith('CAMBIAR_')) throw new Error('Configura JWT_SECRET con al menos 32 caracteres en las variables de entorno');
   if (env.recoveryHmacSecret && env.recoveryHmacSecret.length < 32) throw new Error('RECOVERY_HMAC_SECRET requiere al menos 32 caracteres');
-  if (!['gemini', 'openai'].includes(env.aiDefaultProvider)) throw new Error('AI_DEFAULT_PROVIDER debe ser gemini u openai');
+  if (env.aiDefaultProvider !== 'gemini') throw new Error('AI_DEFAULT_PROVIDER debe ser gemini: OpenAI solo se permite como respaldo por cuota');
+  if (env.aiFallbackProvider !== 'openai') throw new Error('AI_FALLBACK_PROVIDER debe ser openai');
   if (!['local', 'netlify', 'cloudinary'].includes(env.storageDriver)) throw new Error('STORAGE_DRIVER inválido');
   if (env.storageDriver === 'netlify' && (!env.netlifySiteId || !env.netlifyToken)) {
     throw new Error('STORAGE_DRIVER=netlify requiere NETLIFY_SITE_ID y NETLIFY_API_TOKEN');

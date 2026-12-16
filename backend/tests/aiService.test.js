@@ -13,10 +13,16 @@ function stub(t, target, key, value) {
   t.after(() => { target[key] = original; });
 }
 
-function stubQuota(t) {
+function stubQuota(t, { geminiExhausted = false } = {}) {
+  stub(t, env, 'aiDefaultProvider', 'gemini');
+  stub(t, env, 'aiFallbackProvider', 'openai');
+  stub(t, env, 'geminiKey', 'test-key');
   const reservations = [];
   stub(t, AIQuota, 'reserve', async input => {
     reservations.push(input);
+    if (geminiExhausted && input.provider === 'gemini') throw Object.assign(new Error('Límite alcanzado'), {
+      status: 429, code: 'AI_INTERNAL_QUOTA_EXCEEDED',
+    });
     return {
       requestId: input.requestId || `request-${reservations.length}`,
       quota: {
@@ -41,10 +47,10 @@ test('usa Gemini como proveedor predeterminado', () => {
   }
 });
 
-test('despacha una solicitud solo al proveedor seleccionado y registra sus tokens', async t => {
+test('despacha al respaldo solo si Gemini agota su cuota y registra sus tokens una vez', async t => {
   const calls = [];
   const usageRows = [];
-  const quotaReservations = stubQuota(t);
+  const quotaReservations = stubQuota(t, { geminiExhausted: true });
   const oldKey = env.openaiKey;
   const oldModel = env.openaiModel;
   env.openaiKey = 'test-key';
@@ -80,11 +86,13 @@ test('despacha una solicitud solo al proveedor seleccionado y registra sus token
   assert.equal(usageRows[0].model, 'test-openai-model');
   assert.equal(usageRows[0].requestId, 'generation-42');
   assert.deepEqual(usageRows[0].usage, { inputTokens: 11, outputTokens: 7, totalTokens: 18 });
-  assert.equal(quotaReservations.length, 1);
+  assert.equal(quotaReservations.length, 2);
   assert.equal(result.quota.provider, 'openai');
 });
 
-test('comprueba la cuota una vez antes de ejecutar el proveedor', async t => {
+test('comprueba la cuota una vez por proveedor y no llama las APIs si ambos están limitados', async t => {
+  stub(t, env, 'aiFallbackProvider', 'openai');
+  stub(t, env, 'openaiKey', 'test-key');
   const providerCalls = [];
   const reservations = [];
   const oldKey = env.geminiKey;
@@ -110,7 +118,7 @@ test('comprueba la cuota una vez antes de ejecutar el proveedor', async t => {
     }),
     error => error.code === 'AI_INTERNAL_QUOTA_EXCEEDED',
   );
-  assert.equal(reservations.length, 1);
+  assert.equal(reservations.length, 2);
   assert.deepEqual(providerCalls, []);
 });
 
@@ -232,7 +240,7 @@ test('analiza un archivo con el proveedor elegido y valida los campos estructura
 
 test('normaliza variantes incompletas sin aceptar ubicaciones dudosas como confirmadas', async t => {
   const calls = [];
-  stubQuota(t);
+  stubQuota(t, { geminiExhausted: true });
   const oldKey = env.openaiKey;
   env.openaiKey = 'test-key';
   t.after(() => { env.openaiKey = oldKey; });
@@ -288,7 +296,7 @@ test('normaliza variantes incompletas sin aceptar ubicaciones dudosas como confi
 
 test('genera solo valores de campos vacíos autorizados', async t => {
   const calls = [];
-  stubQuota(t);
+  stubQuota(t, { geminiExhausted: true });
   const oldKey = env.openaiKey;
   env.openaiKey = 'test-key';
   t.after(() => { env.openaiKey = oldKey; });
@@ -348,7 +356,7 @@ test('rechaza valores generados que no pertenezcan al esquema de la plantilla', 
 
 test('el agente conversacional devuelve solo actualizaciones autorizadas con el proveedor elegido', async t => {
   const calls = [];
-  stubQuota(t);
+  stubQuota(t, { geminiExhausted: true });
   const oldKey = env.openaiKey;
   env.openaiKey = 'test-key';
   t.after(() => { env.openaiKey = oldKey; });
@@ -423,7 +431,7 @@ test('interrumpe el análisis por tiempo y cancela la conexión del proveedor si
   const reservations = stubQuota(t);
   let receivedSignal, calls = 0, usageCalls = 0;
   stub(t, Gemini, 'request', ({ signal, timeoutMs }) => {
-    calls++; receivedSignal = signal; assert.equal(timeoutMs, 25);
+    calls++; receivedSignal = signal; assert.ok(timeoutMs > 0 && timeoutMs <= 25);
     return new Promise((resolve, reject) => signal.addEventListener('abort', () => reject(new DOMException('Interrumpido', 'AbortError')), { once: true }));
   });
   stub(t, OpenAI, 'request', async () => { throw new Error('No debe cambiar de proveedor'); });
@@ -434,18 +442,18 @@ test('interrumpe el análisis por tiempo y cancela la conexión del proveedor si
 });
 
 test('el chat, la generación y la edición cancelan consultas que exceden el tiempo máximo', async t => {
-  const oldKey = env.openaiKey, oldTimeout = env.aiRequestTimeoutMs;
-  env.openaiKey = 'test-key'; env.aiRequestTimeoutMs = 25;
-  t.after(() => { env.openaiKey = oldKey; env.aiRequestTimeoutMs = oldTimeout; });
+  const oldTimeout = env.aiRequestTimeoutMs;
+  env.aiRequestTimeoutMs = 25;
+  t.after(() => { env.aiRequestTimeoutMs = oldTimeout; });
   const reservations = stubQuota(t);
   let calls = 0, usageCalls = 0;
-  stub(t, OpenAI, 'request', ({ signal, timeoutMs }) => {
+  stub(t, Gemini, 'request', ({ signal, timeoutMs }) => {
     calls++;
-    assert.equal(timeoutMs, 25);
+    assert.ok(timeoutMs > 0 && timeoutMs <= 25);
     return new Promise((resolve, reject) => signal.addEventListener('abort', () => reject(new DOMException('Interrumpido', 'AbortError')), { once: true }));
   });
   stub(t, AIUsage, 'registrar', async () => { usageCalls++; });
-  stub(t, Gemini, 'request', async () => { throw new Error('No debe cambiar de proveedor'); });
+  stub(t, OpenAI, 'request', async () => { throw new Error('No debe cambiar de proveedor'); });
   for (const operation of ['chat', 'document_generation', 'field_generation', 'document_conversation']) {
     await assert.rejects(AI.execute({ provider: 'openai', operation, userId: 7, messages: [] }), error => error.status === 504 && error.code === 'AI_PROVIDER_TIMEOUT');
   }

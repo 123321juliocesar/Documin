@@ -8,11 +8,6 @@ const operationNames = {
   generation: "generación",
   conversation: "edición conversacional",
 };
-const quechuaOperations = {
-  template_analysis: "plantillakunata qhawariy",
-  generation: "qillqakuna paqarichiy",
-  conversation: "rimaywan allichay",
-};
 
 function formatLocalDate(value) {
   if (!value) return "";
@@ -38,17 +33,13 @@ export function formatAiQuota(quota) {
 }
 
 export function formatAiQuotaError(error) {
-  if (error?.code !== "AI_INTERNAL_QUOTA_EXCEEDED" || !error.extras) {
+  if (!["AI_INTERNAL_QUOTA_EXCEEDED", "AI_PROVIDER_QUOTA_EXHAUSTED", "AI_PROVIDER_RATE_LIMITED"].includes(error?.code)) {
     return error?.message || "No se pudo completar la solicitud.";
   }
-  const quota = error.extras;
-  const provider = providerNames[quota.provider] || quota.provider;
-  const operation = operationNames[quota.operation] || "solicitudes";
-  const reset = formatLocalDate(quota.retryAt);
   const quechua = typeof document !== "undefined"
     && document.documentElement.dataset.locale === "qu";
   if (quechua) {
-    return `Documinpa ukhupi ${provider} ${quechuaOperations[quota.operation] || operation} límite chayarun. Kunanqa ${quota.hourly?.remaining ?? 0} mañakuykuna kay horapi, ${quota.daily?.remaining ?? 0} mañakuykuna 24 horapi puchun. ${reset ? `${reset} kikiykipaq horapiña yapamanta atikunqa.` : ""}`;
+    return "Yanapaq mana kunan llamk'ayta atinchu. Qhipaman yapamanta mañakuy.";
   }
-  return `Límite interno de Documin alcanzado para ${operation} con ${provider}. Quedan ${quota.hourly?.remaining ?? 0} solicitudes disponibles en la última hora y ${quota.daily?.remaining ?? 0} en las últimas 24 horas.${reset ? ` Podrás intentarlo de nuevo a partir de ${reset} (hora local).` : ""}`;
+  return "El asistente no está disponible por el momento. Inténtalo más tarde.";
 }
