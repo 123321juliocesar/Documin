@@ -315,6 +315,7 @@ function OriginalPreview({
       return (
         <span
           key={field.clave}
+          className="template-field-marker"
           aria-hidden="true"
           style={{
             position: "absolute",
@@ -357,6 +358,7 @@ function OriginalPreview({
         {isCurrentSelection && (
           <span
             aria-hidden="true"
+            className="template-field-selection"
             style={{
               position: "absolute",
               left: `${x / 10}%`,

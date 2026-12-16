@@ -106,14 +106,14 @@ export default function ChatPage({navigate,notify,refresh}){
   <div className="card" style={{maxWidth:940,margin:'0 auto',overflow:'hidden'}}>
    <div ref={listRef} role="log" aria-live="polite" aria-label="Conversación con el asistente" aria-busy={busy} style={{height:'min(58vh,620px)',minHeight:300,overflowY:'auto',padding:22,display:'flex',flexDirection:'column',gap:16}}>
     {messages.map((message,index)=><div key={`${index}-${message.role}`} style={{display:'flex',justifyContent:message.role==='user'?'flex-end':'flex-start'}}>
-     <article style={{maxWidth:'82%',padding:'13px 16px',borderRadius:16,background:message.role==='user'?'#191919':'var(--canvas)',color:message.role==='user'?'#fff':'var(--ink)',border:message.role==='user'?'1px solid #191919':'1px solid var(--line)',whiteSpace:'pre-wrap',lineHeight:1.55,fontSize:14}}>
+     <article className={message.role==='user'?'chat-message chat-message-user':'chat-message chat-message-assistant'} style={{maxWidth:'82%',padding:'13px 16px',borderRadius:16,background:message.role==='user'?'#191919':'var(--canvas)',color:message.role==='user'?'#fff':'var(--ink)',border:message.role==='user'?'1px solid #191919':'1px solid var(--line)',whiteSpace:'pre-wrap',lineHeight:1.55,fontSize:14}}>
       <strong style={{display:'block',fontSize:11,opacity:.75,marginBottom:5}}>{message.role==='user'?'Tú':'Asistente'}</strong>
       {message.content}
      </article>
     </div>)}
     {busy&&<div className="chat-loading-bubble" role="status" aria-busy="true"><div className="generation-loading-heading"><span className="spinner" aria-hidden="true"/> El asistente está preparando una respuesta</div><Skeleton style={{width:'92%'}}/><Skeleton style={{width:'78%'}}/><Skeleton style={{width:'55%'}}/></div>}
    </div>
-   <form onSubmit={sendMessage} style={{padding:16,borderTop:'1px solid var(--line)',background:'var(--surface,#fff)'}}>
+   <form className="chat-composer" onSubmit={sendMessage} style={{padding:16,borderTop:'1px solid var(--line)',background:'var(--surface,#fff)'}}>
     {listening&&<p className="hint" role="status" style={{margin:'0 0 9px'}}>Escuchando... {interim}</p>}
     <label htmlFor="gemini-chat-input" className="hint" style={{display:'block',marginBottom:6}}>Mensaje</label>
     <textarea id="gemini-chat-input" className="textarea" rows={3} maxLength={4000} value={draft} onChange={event=>setDraft(event.target.value)} placeholder="Escribe una instrucción o menciona el tipo de documento que necesitas..." disabled={busy}/>
