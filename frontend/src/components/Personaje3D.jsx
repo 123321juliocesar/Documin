@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
+import { useReducedMotion } from 'motion/react';
 
 export default function Personaje3D() {
+  const reducedMotion = useReducedMotion();
   const viewer = useRef(null);
   const [status, setStatus] = useState("loading");
   const [attempt, setAttempt] = useState(0);
@@ -31,7 +33,7 @@ export default function Personaje3D() {
           shadow-intensity="0.8" shadow-softness="1" exposure="1"
           environment-image="neutral" camera-orbit="0deg 78deg 105%"
           field-of-view="30deg" interaction-prompt="none" touch-action="pan-y"
-          auto-rotate="" auto-rotate-delay="3500" rotation-per-second="10deg"
+          auto-rotate={reducedMotion ? undefined : ''} auto-rotate-delay="3500" rotation-per-second="10deg"
           className={status === "ready" ? "is-ready" : ""}
         ><span slot="progress-bar" hidden/></model-viewer>
         {status === "loading" && <div className="personaje3d-feedback" role="status"><span className="spinner" aria-hidden="true"/><span className="sr-only">Cargando al osito…</span></div>}

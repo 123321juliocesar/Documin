@@ -1,4 +1,5 @@
-import React,{lazy,Suspense,useCallback,useEffect,useState} from 'react';
+import React,{lazy,Suspense,startTransition,useCallback,useEffect,useRef,useState} from 'react';
+import {SidebarBackdrop,ViewTransition} from './Transitions.jsx';
 import BrandMark from './BrandMark.jsx';
 import {FileText,LayoutDashboard,Library,FolderOpen,FileClock,Settings,HelpCircle,LogOut,Plus,ShieldCheck,Users,Tags,PanelLeftClose,Menu,ChevronRight,Bell,AlertCircle,CheckCircle2,Info,Archive,Sparkles} from '../lib/icons.jsx';
 import { api,clearSession,getSession,saveSession,isAdmin } from '../lib/api.js';
@@ -24,6 +25,8 @@ export default function AppShell(){
   const [mobileOpen,setMobileOpen]=useState(false); const [reload,setReload]=useState(0);
   const [sidebarCollapsed,setSidebarCollapsed]=useState(()=>{try{return localStorage.getItem(SIDEBAR_KEY)==='true';}catch{return false;}});
   const [isMobile,setIsMobile]=useState(false);
+  const sidebarToggle=useRef(null);
+  const closeSidebar=useCallback(()=>{sidebarToggle.current?.focus({preventScroll:true});setMobileOpen(false);},[]);
   useEffect(()=>{
     const query=window.matchMedia('(max-width:800px)');
     const update=()=>{setIsMobile(query.matches);setMobileOpen(false);};
@@ -41,10 +44,10 @@ export default function AppShell(){
     else if(type==='success')emitFeedback('exito',{message,onVisual:announce});
     else announce(message,type);
   },[announce]);
-  const nav=useCallback(async(view,id)=>{if(typeof window!=='undefined'&&window.__documentaAntesSalir){const autorizado=await window.__documentaAntesSalir();if(!autorizado)return;}const params=new URLSearchParams(); if(view!=='inicio')params.set('vista',view);if(id)params.set('id',String(id));history.pushState({},'',`/app${params.size?'?'+params.toString():''}`);setRoute({view,id:id||null});setMobileOpen(false);document.querySelector(".app-main")?.scrollTo({top:0,behavior:"instant"});},[]);
+  const nav=useCallback(async(view,id)=>{if(typeof window!=='undefined'&&window.__documentaAntesSalir){const autorizado=await window.__documentaAntesSalir();if(!autorizado)return;}const params=new URLSearchParams(); if(view!=='inicio')params.set('vista',view);if(id)params.set('id',String(id));history.pushState({},'',`/app${params.size?'?'+params.toString():''}`);startTransition(()=>setRoute({view,id:id||null}));setMobileOpen(false);document.querySelector(".app-main")?.scrollTo({top:0,behavior:"instant"});},[]);
   const refresh=useCallback(()=>setReload(x=>x+1),[]);
-  useEffect(()=>{const onEsc=(e)=>{if(e.key==='Escape')setMobileOpen(false)};window.addEventListener('keydown',onEsc);return()=>window.removeEventListener('keydown',onEsc);},[]);
-  useEffect(()=>{const routeHandler=()=>setRoute(currentRoute()); routeHandler();window.addEventListener('popstate',routeHandler);return()=>window.removeEventListener('popstate',routeHandler);},[]);
+  useEffect(()=>{const onEsc=(e)=>{if(e.key==='Escape'&&mobileOpen)closeSidebar();};window.addEventListener('keydown',onEsc);return()=>window.removeEventListener('keydown',onEsc);},[mobileOpen,closeSidebar]);
+  useEffect(()=>{const routeHandler=()=>startTransition(()=>setRoute(currentRoute())); routeHandler();window.addEventListener('popstate',routeHandler);return()=>window.removeEventListener('popstate',routeHandler);},[]);
   useEffect(()=>{
     const voiceHandler=(event)=>{
       const view=event.detail?.view;
@@ -65,7 +68,7 @@ export default function AppShell(){
   const mainMenu=[{key:'inicio',icon:LayoutDashboard,name:'Panel principal'},{key:'chat',icon:Sparkles,name:'Chat con IA'},{key:'plantillas',icon:Library,name:'Plantillas'},{key:'documentos',icon:FolderOpen,name:'Documentos'},{key:'borradores',icon:FileClock,name:'Borradores',count:counts.drafts},{key:'archivados',icon:Archive,name:'Archivados'},{key:'sonidos',icon:Bell,name:'Sonidos de estado'}];
   if(!ready)return <WorkspaceSkeleton/>;
   return <div className={'app-layout'+(sidebarCollapsed?' sidebar-collapsed':'')}>
-    {isMobile&&mobileOpen&&<button className="sidebar-backdrop" aria-label="Cerrar menú de navegación" onClick={()=>setMobileOpen(false)}/>}
+    <SidebarBackdrop visible={isMobile&&mobileOpen} onClose={closeSidebar}/>
     <aside id="menu-lateral" className={'sidebar '+(mobileOpen?'open':'')} aria-label="Menú lateral" aria-hidden={!sidebarOpen} inert={!sidebarOpen}>
       <a href="/app" className="logo" onClick={e=>{e.preventDefault();nav('inicio');}}><BrandMark/>Documenta IA</a>
       <div className="sidebar-label">Mi espacio</div>
@@ -73,9 +76,10 @@ export default function AppShell(){
       {admin&&<><div className="sidebar-label">Administrador</div><button type="button" className="nav-item" title="Administración" aria-current={route.view==='administracion'?'page':undefined} onClick={()=>nav('administracion')}><ShieldCheck size={17}/><span>Administración</span></button></>}
       <div className="sidebar-bottom"><button title="Configuración" className="nav-item" aria-current={route.view==='configuracion'?'page':undefined} onClick={()=>nav('configuracion')}><Settings size={17}/><span>Configuración</span></button><button title="Ayuda" className="nav-item" aria-current={route.view==='ayuda'?'page':undefined} onClick={()=>nav('ayuda')}><HelpCircle size={17}/><span>Centro de ayuda</span></button><button title="Cerrar sesión" className="nav-item" onClick={logout}><LogOut size={17}/><span>Cerrar sesión</span></button><div className="user-mini"><div className="avatar">{getInitials(user)}</div><div className="meta"><strong>{user?.nombres} {user?.apellidos}</strong><small>● {admin?'Administrador':'Cuenta activa'}</small></div></div></div>
     </aside>
-    <div className="app-main"><header className="app-topbar"><div className="row"><button type="button" aria-label={sidebarToggleLabel} title={sidebarToggleLabel} aria-expanded={sidebarOpen} aria-controls="menu-lateral" className="icon-button sidebar-toggle" onClick={toggleSidebar}>{sidebarOpen?<PanelLeftClose size={19}/>:<Menu size={19}/>}</button><div className="breadcrumbs"><span>Mi espacio</span><ChevronRight size={13}/><strong style={{color:'var(--ink)'}}>{views[route.view]}</strong></div></div><div className="row app-account-actions"><span className="tag tag-neutral" style={{whiteSpace:'nowrap'}}>{admin?'Administrador':'Mi cuenta'}</span><button className="icon-button" type="button" title="Configuración" onClick={()=>nav('configuracion')}><Settings size={18}/></button><div className="avatar" style={{width:32,height:32}}>{getInitials(user)}</div></div><GlobalControlsHost/></header>
+    <div className="app-main"><header className="app-topbar"><div className="row"><button type="button" aria-label={sidebarToggleLabel} title={sidebarToggleLabel} aria-expanded={sidebarOpen} aria-controls="menu-lateral" ref={sidebarToggle} className="icon-button sidebar-toggle" onClick={toggleSidebar}>{sidebarOpen?<PanelLeftClose size={19}/>:<Menu size={19}/>}</button><div className="breadcrumbs"><span>Mi espacio</span><ChevronRight size={13}/><strong style={{color:'var(--ink)'}}>{views[route.view]}</strong></div></div><div className="row app-account-actions"><span className="tag tag-neutral" style={{whiteSpace:'nowrap'}}>{admin?'Administrador':'Mi cuenta'}</span><button className="icon-button" type="button" title="Configuración" onClick={()=>nav('configuracion')}><Settings size={18}/></button><div className="avatar" style={{width:32,height:32}}>{getInitials(user)}</div></div><GlobalControlsHost/></header>
       <main className="app-content" id="contenido-principal" tabIndex={-1}>
         <Suspense fallback={<Loading text="Cargando sección..."/>}>
+        <ViewTransition transitionKey={route.view+':'+(route.id||'')}>
         {route.view==='inicio'&&<Dashboard navigate={nav} reload={reload} notify={notify}/>}
         {route.view==='chat'&&<ChatPage navigate={nav} notify={notify} refresh={refresh}/>}
         {route.view==='plantillas'&&<Templates navigate={nav} notify={notify} refresh={refresh} admin={admin}/>}
@@ -85,6 +89,7 @@ export default function AppShell(){
         {route.view==='sonidos'&&<SoundSettings navigate={nav}/>}
         {route.view==='administracion'&&(admin?<AdminPanel notify={notify} refresh={refresh}/>:<div className="notice error">Acceso exclusivo para administradores.</div>)}
         {route.view==='ayuda'&&<HelpPage navigate={nav}/>}
+        </ViewTransition>
         </Suspense>
       </main>
     </div>

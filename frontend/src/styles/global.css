@@ -1,5 +1,11 @@
 @import "tailwindcss";
 
+/* Shared motion tokens. Component animation timings: src/lib/motion.js. */
+:root{
+  --motion-fast:160ms;--motion-view:220ms;--motion-auth:300ms;--motion-overlay:180ms;
+  --motion-ease:cubic-bezier(.22,1,.36,1);
+}
+
 .template-original-preview{min-width:0;width:100%}
 .template-original-preview-toolbar{flex-wrap:wrap;gap:8px}
 .template-original-preview-frame{width:100%;min-width:0;max-height:346px;overflow-x:hidden;overflow-y:auto;background:var(--canvas);padding:12px;border:1px solid var(--line);border-radius:10px}
@@ -647,4 +653,52 @@ html[data-contrast='black'] .auth-character .personaje3d-stage::before{opacity:1
 }
 @media(forced-colors:active){
   :root[data-theme='dark']:not([data-contrast='white']):not([data-contrast='black']){--focus-color:Highlight;--focus:none}
+}
+
+/* Global microinteractions: colors and geometry remain defined by the existing themes. */
+:root :is(.btn,.icon-button,.nav-item,.tab,.chip-filter,.table-page-button,.word-format-button,.ai-composer-icon,.field-icon-wrap button,.scroll-rail button,.theme-toggle,.language-switch,.voice-navigation,.mobile-nav summary,.mobile-nav nav a){
+  transition:background-color var(--motion-fast) var(--motion-ease),color var(--motion-fast) var(--motion-ease),border-color var(--motion-fast) var(--motion-ease),box-shadow var(--motion-fast) var(--motion-ease),opacity var(--motion-fast) var(--motion-ease),transform var(--motion-fast) var(--motion-ease);
+}
+:root :is(body,.auth-v2-panel,.auth-v2-main,.sidebar,.app-topbar,.app-main,.app-content,.accessibility-controls,.site-header,.public-nav,.footer,.footer-v2,.card,.stat,.settings-card,.template-card,.dash-template,.template-showcase,.benefit-card,.feature-card,.modal,.editor-paper,.editor-side,.editor-toolbar,.word-format-toolbar,.ai-composer,.chat-composer,.chat-message,.chat-loading-bubble,.tabs,.auth-v2-tabs,.input,.select,.textarea,.notice,.tag,.avatar,.user-mini){
+  transition:background-color var(--motion-view) var(--motion-ease),color var(--motion-view) var(--motion-ease),border-color var(--motion-view) var(--motion-ease),box-shadow var(--motion-view) var(--motion-ease);
+}
+:root :is(.template-card,.dash-template,.benefit-card,.feature-card){transition-property:background-color,color,border-color,box-shadow,transform}
+:root :is(h1,h2,h3,h4,p,label,small,strong,a,summary){transition:color var(--motion-fast) var(--motion-ease)}
+:root :is(.btn,.icon-button,.nav-item,.input,.select,.textarea,.tab,.table-page-button,.word-format-button,.ai-composer-icon){
+  transition:background-color var(--motion-fast) var(--motion-ease),color var(--motion-fast) var(--motion-ease),border-color var(--motion-fast) var(--motion-ease),box-shadow var(--motion-fast) var(--motion-ease),opacity var(--motion-fast) var(--motion-ease),transform var(--motion-fast) var(--motion-ease);
+}
+.view-transition{min-width:0}
+.content-transition{position:relative;overflow:clip;overflow-clip-margin:6px}
+.content-transition-panel{width:100%}
+.content-transition-inner{display:flow-root}
+.auth-v2-tabs.has-indicator{position:relative;--auth-tab-surface:#191919}
+.auth-v2-tabs.has-indicator a{position:relative;z-index:1;transition:color var(--motion-auth) var(--motion-ease),background-color var(--motion-fast) var(--motion-ease)}
+.auth-v2-tab-indicator{position:absolute;inset-block:4px;inset-inline-start:4px;width:calc((100% - 12px)/2);border-radius:9px;background:var(--auth-tab-surface);box-shadow:0 3px 9px #0002;pointer-events:none;transition:transform var(--motion-auth) var(--motion-ease),background-color var(--motion-view) var(--motion-ease)}
+:root .auth-v2-tabs.has-indicator a.current{background:transparent!important;box-shadow:none}
+:root[data-theme='dark'] .auth-v2-tabs.has-indicator{--auth-tab-surface:#fff}
+:root[data-theme='dark']:not([data-contrast='white']):not([data-contrast='black']) .auth-v2-tabs.has-indicator{--auth-tab-surface:var(--selected)}
+:root[data-theme='dark']:not([data-contrast='white']):not([data-contrast='black']) .auth-v2-tabs.has-indicator a.current{background:transparent!important}
+.auth-v2-tabs a[aria-disabled='true'],.auth-v2-switch a[aria-disabled='true']{cursor:wait}
+.personaje3d-stage::before{transition:opacity var(--motion-auth) var(--motion-ease)}
+@media(min-width:801px){
+  :root .app-layout{transition:grid-template-columns var(--motion-view) var(--motion-ease)}
+  :root .app-layout>.sidebar{transition:transform var(--motion-view) var(--motion-ease),visibility var(--motion-view),background-color var(--motion-view) var(--motion-ease),color var(--motion-view) var(--motion-ease),border-color var(--motion-view) var(--motion-ease)}
+}
+@media(max-width:800px){
+  :root .app-layout>.sidebar{transition:transform var(--motion-view) var(--motion-ease),background-color var(--motion-view) var(--motion-ease),color var(--motion-view) var(--motion-ease),border-color var(--motion-view) var(--motion-ease)}
+}
+.mobile-nav nav{opacity:0;transform:translateY(-4px);transition:opacity var(--motion-overlay) var(--motion-ease),transform var(--motion-overlay) var(--motion-ease),background-color var(--motion-view) var(--motion-ease),border-color var(--motion-view) var(--motion-ease)}
+.mobile-nav[open] nav{opacity:1;transform:none}
+@starting-style{.mobile-nav[open] nav{opacity:0;transform:translateY(-4px)}}
+@supports(transition-behavior:allow-discrete){
+  .mobile-nav::details-content{transition:content-visibility var(--motion-overlay) allow-discrete}
+}
+@supports(interpolate-size:allow-keywords){
+  details:not(.mobile-nav)::details-content{interpolate-size:allow-keywords;block-size:0;opacity:0;overflow:clip;transition:block-size var(--motion-view) var(--motion-ease),opacity var(--motion-view) var(--motion-ease),content-visibility var(--motion-view) allow-discrete}
+  details:not(.mobile-nav)[open]::details-content{block-size:auto;opacity:1}
+}
+@media(prefers-reduced-motion:reduce){
+  :root{--motion-fast:0ms;--motion-view:0ms;--motion-auth:0ms;--motion-overlay:0ms}
+  html{scroll-behavior:auto}
+  :root *, :root *::before, :root *::after{transition-duration:0ms!important;animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important}
 }

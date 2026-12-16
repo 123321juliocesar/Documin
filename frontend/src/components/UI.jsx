@@ -1,5 +1,7 @@
 import React,{useEffect,useId,useRef} from 'react';
 import {FileText,X,Search} from '../lib/icons.jsx';
+import {motion,useIsPresent,useReducedMotion} from 'motion/react';
+import {transitionFor} from '../lib/motion.js';
 
 export const Skeleton=({className='',style={}})=><span className={`skeleton ${className}`.trim()} style={style} aria-hidden="true"/>;
 export const Loading=({text='Cargando información...'})=><div className="loading" role="status" aria-live="polite" aria-busy="true"><span className="spinner" aria-hidden="true"/>{text}</div>;
@@ -57,11 +59,13 @@ export function WorkspaceSkeleton(){
 }
 export function Modal({title,children,onClose,actions}){
  const dialogRef=useRef(null),id=useId();
+ const present=useIsPresent(),reduced=useReducedMotion();
  useEffect(()=>{
+  if(!present)return;
   const previous=document.activeElement;
   const dialog=dialogRef.current;
   const focusable=()=>[...dialog.querySelectorAll('button:not(:disabled), input:not(:disabled), textarea:not(:disabled), select:not(:disabled), a[href]')].filter(el=>el.getClientRects().length);
-  const first=focusable()[0];first?.focus();
+  const first=focusable()[0];(first||dialog)?.focus();
   function keyboard(e){if(e.key==='Escape'){e.preventDefault();onClose?.();return;}
    if(e.key!=='Tab')return;const list=focusable();if(!list.length)return;const f=list[0],l=list.at(-1);
    if(e.shiftKey&&document.activeElement===f){e.preventDefault();l.focus();}
@@ -69,13 +73,15 @@ export function Modal({title,children,onClose,actions}){
   }
   document.addEventListener('keydown',keyboard);
   return()=>{document.removeEventListener('keydown',keyboard);previous?.focus?.();};
- },[]);
- return <div className="modal-overlay" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget)onClose?.();}}>
-  <section ref={dialogRef} className="modal" role="dialog" aria-modal="true" aria-labelledby={id} tabIndex={-1}>
+ },[present]);
+ return <motion.div className="modal-overlay" role="presentation" aria-hidden={!present} onMouseDown={e=>{if(present&&e.target===e.currentTarget)onClose?.();}}
+  initial={{opacity:reduced?1:0}} animate={{opacity:1}} exit={{opacity:0}} transition={transitionFor('overlay',reduced)}>
+  <motion.section ref={dialogRef} className="modal" role="dialog" aria-modal="true" aria-labelledby={id} tabIndex={-1} inert={!present}
+   initial={{y:reduced?0:6}} animate={{y:0}} exit={{y:reduced?0:4}} transition={transitionFor('overlay',reduced)}>
     <header className="modal-head"><h2 id={id}>{title}</h2><button type="button" className="icon-button" onClick={onClose} aria-label="Cerrar ventana"><X size={19}/></button></header>
     {children}{actions&&<div className="modal-actions">{actions}</div>}
-  </section>
- </div>;
+  </motion.section>
+ </motion.div>;
 }
 export const SearchInput=({value,onChange,placeholder='Buscar...'})=><div className="search-wrap"><Search size={18}/><input type="search" className="input" value={value} onChange={e=>onChange(e.target.value)} placeholder={placeholder} aria-label="Buscar"/></div>;
 export const dateLabel=value=>{if(!value)return '—';const d=new Date(value);return Number.isNaN(d.getTime())?'—':new Intl.DateTimeFormat('es-PE',{year:'numeric',month:'short',day:'numeric'}).format(d);};

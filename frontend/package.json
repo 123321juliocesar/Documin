@@ -27,6 +27,7 @@
     "@tiptap/starter-kit": "^3.0.0",
     "astro": "^6.0.0",
     "docx-preview": "^0.4.1",
+    "motion": "^15.0.3",
     "pdfjs-dist": "^6.5.438",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",

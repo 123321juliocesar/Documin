@@ -1,3 +1,4 @@
+import {ModalPresence} from './Transitions.jsx';
 import PaginatedList from './PaginatedList.jsx';
 import AIComposer from './AIComposer.jsx';
 import DocumentConversation from './DocumentConversation.jsx';
@@ -991,8 +992,9 @@ export default function EditorPage({ id, navigate, notify, refresh }) {
           </div>
         </aside>
       </div>
+<ModalPresence>
       {modal === "document-tools" && (
-        <Modal title="Datos y versiones del documento" onClose={() => setModal(null)}>
+        <Modal key="dialog-1" title="Datos y versiones del documento" onClose={() => setModal(null)}>
           <div className="tabs document-tools-tabs" role="tablist" aria-label="Herramientas del documento">
             {[["campos", "Datos"], ["archivos", "Archivos"], ["versiones", "Versiones"]].map(([value, label]) => <button key={value} type="button" role="tab" className="tab" aria-selected={tab === value} onClick={() => setTab(value)}>{label}</button>)}
           </div>
@@ -1268,7 +1270,7 @@ export default function EditorPage({ id, navigate, notify, refresh }) {
         </Modal>
       )}
       {modal === "metadata" && (
-        <Modal title="Detalles del documento" onClose={() => setModal(null)}>
+        <Modal key="dialog-2" title="Detalles del documento" onClose={() => setModal(null)}>
           <div className="stack">
             <div className="form-field">
               <label>Nombre</label>
@@ -1307,7 +1309,7 @@ export default function EditorPage({ id, navigate, notify, refresh }) {
         </Modal>
       )}
       {modal === "preview" && (
-        <Modal title="Vista previa del documento" onClose={closePreview}>
+        <Modal key="dialog-3" title="Vista previa del documento" onClose={closePreview}>
           <div>
             {previewState.loading && (
               <div className="loading" role="status" aria-live="polite">
@@ -1351,7 +1353,7 @@ export default function EditorPage({ id, navigate, notify, refresh }) {
         </Modal>
       )}
       {modal?.restore && (
-        <Modal
+        <Modal key="dialog-4"
           title={"Restaurar versión " + modal.restore}
           onClose={() => setModal(null)}
         >
@@ -1374,6 +1376,7 @@ export default function EditorPage({ id, navigate, notify, refresh }) {
           </div>
         </Modal>
       )}
+</ModalPresence>
     </>
   );
 }

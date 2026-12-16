@@ -1,3 +1,4 @@
+import {ModalPresence} from './Transitions.jsx';
 import React, { useEffect, useRef, useState } from "react";
 import {
   Plus,
@@ -896,8 +897,9 @@ export default function AdminPanel({ notify, refresh }) {
           )}
         </>
       )}
+<ModalPresence>
       {modal === "type" && (
-        <Modal title="Nuevo tipo de documento" onClose={() => setModal(null)}>
+        <Modal key="dialog-1" title="Nuevo tipo de documento" onClose={() => setModal(null)}>
           <form onSubmit={createType} className="stack">
             <div className="form-field">
               <label>Nombre del tipo</label>
@@ -938,7 +940,7 @@ export default function AdminPanel({ notify, refresh }) {
         </Modal>
       )}
       {templateToDeactivate && (
-        <Modal
+        <Modal key="dialog-2"
           title="Borrar plantilla"
           onClose={() => !busy && setTemplateToDeactivate(null)}
         >
@@ -966,12 +968,12 @@ export default function AdminPanel({ notify, refresh }) {
         </Modal>
       )}
       {modal === "template-loading" && (
-        <Modal title="Cargando plantilla" onClose={closeTemplateModal}>
+        <Modal key="dialog-3" title="Cargando plantilla" onClose={closeTemplateModal}>
           <FormSkeleton rows={5} />
         </Modal>
       )}
       {modal === "template-error" && (
-        <Modal
+        <Modal key="dialog-4"
           title="No se pudo abrir la plantilla"
           onClose={closeTemplateModal}
         >
@@ -982,7 +984,7 @@ export default function AdminPanel({ notify, refresh }) {
         </Modal>
       )}
       {modal === "template-simple" && (
-        <TemplateSetupModal
+        <TemplateSetupModal key="dialog-5"
           template={template}
           types={types}
           busy={busy}
@@ -1007,7 +1009,7 @@ export default function AdminPanel({ notify, refresh }) {
         />
       )}
       {modal === "template-legacy-disabled" && (
-        <Modal
+        <Modal key="dialog-6"
           title={template.id_plantilla ? "Editar plantilla" : "Crear plantilla"}
           onClose={closeTemplateModal}
         >
@@ -1616,6 +1618,7 @@ export default function AdminPanel({ notify, refresh }) {
           </form>
         </Modal>
       )}
+</ModalPresence>
     </>
   );
 }
