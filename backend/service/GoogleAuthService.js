@@ -25,8 +25,10 @@ function crearServicioGoogle({ config = env, repo = Repo, users = Usuarios, tran
         if ((url.protocol !== 'https:' && !(local && url.protocol === 'http:')) || url.username || url.password || url.search || url.hash) throw new Error();
       }
       if (callback.pathname !== '/api/auth/google/callback') throw new Error();
-      // Las cookies del canje requieren que frontend y API sean del mismo sitio.
-      if (frontend.hostname !== callback.hostname) throw new Error();
+      // Se valida el callback PUBLICO, no el hostname interno del backend.
+      // En producción /api se sirve por el proxy del mismo origen del frontend.
+      if (frontend.hostname !== callback.hostname ||
+        (config.nodeEnv === 'production' && frontend.origin !== callback.origin)) throw new Error();
       if (!config.corsOrigins.includes(frontend.origin)) throw new Error();
       return { ...g, secure: callback.protocol === 'https:', frontendOrigin: frontend.origin };
     } catch {

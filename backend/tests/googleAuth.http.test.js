@@ -37,6 +37,7 @@ test('rutas HTTP de Google: cookies, CORS, CSRF y redirecciones sin tokens',asyn
     assert.equal(response.status,200);assert.equal((await response.json()).token,'jwt-delivered-only-in-json');
     assert.deepEqual(complete.mock.calls.at(-1).arguments,[ticket,browser]);
     assert.equal(response.headers.get('access-control-allow-origin'),origin);assert.equal(response.headers.get('access-control-allow-credentials'),'true');
+    assert.equal(response.headers.getSetCookie().length,2);
     assert.ok(response.headers.getSetCookie().every(cookie=>cookie.includes('Expires=Thu, 01 Jan 1970')));
   });
   await t.test('errores no reflejan descripciones o credenciales del proveedor en URL ni logs',async()=>{
@@ -53,4 +54,33 @@ test('cookies ambiguas, malformadas o ausentes se rechazan',()=>{
   const value='f'.repeat(64),name='documenta_google_browser';
   assert.equal(leerCookie({headers:{cookie:`${name}=${value}`}},name),value);
   for(const cookie of ['',`${name}=bad`,`${name}=${value}; ${name}=${value}`])assert.equal(leerCookie({headers:{cookie}},name),null);
+});
+
+test('callback público detrás del proxy conserva cookies Secure host-only y control CSRF',async t=>{
+  const frontend='https://documenta-ia.up.railway.app';
+  const old={nodeEnv:env.nodeEnv,frontendUrl:env.frontendUrl,corsOrigins:env.corsOrigins,google:env.google};
+  Object.assign(env,{nodeEnv:'production',frontendUrl:frontend,corsOrigins:[frontend],google:{clientId:'proxy-test.apps.googleusercontent.com',clientSecret:'test-only',callbackUrl:frontend+'/api/auth/google/callback'}});
+  t.after(()=>Object.assign(env,old));
+  const browser='c'.repeat(64),ticket='d'.repeat(64);
+  t.mock.method(Google,'iniciar',async()=>({url:'https://accounts.google.com/o/oauth2/v2/auth?state=test',navegador:browser}));
+  t.mock.method(Google,'callback',async()=>ticket);
+  const complete=t.mock.method(Google,'completar',async()=>({token:'test-jwt-in-json'}));
+  const app=require('../app');
+  const server=await new Promise(resolve=>{const s=app.listen(0,'127.0.0.1',()=>resolve(s));});
+  t.after(()=>new Promise(resolve=>server.close(resolve)));
+  const base=`http://127.0.0.1:${server.address().port}/api/auth/google`;
+  const headers={'X-Forwarded-Host':'documin-production.up.railway.app','X-Forwarded-Proto':'http'};
+  const start=await fetch(base,{headers,redirect:'manual'});
+  const flowCookie=start.headers.getSetCookie().find(c=>c.startsWith('documenta_google_browser='+browser));
+  assert.match(flowCookie,/; Secure/);assert.match(flowCookie,/HttpOnly/);assert.match(flowCookie,/SameSite=Lax/);assert.doesNotMatch(flowCookie,/Domain=/i);
+  const callback=await fetch(base+'/callback?state=test&code=test',{headers:{...headers,Cookie:`documenta_google_browser=${browser}`},redirect:'manual'});
+  assert.equal(callback.headers.get('location'),frontend+'/auth/google');
+  const cookie=callback.headers.getSetCookie().find(c=>c.startsWith('documenta_google_ticket='+ticket));
+  assert.match(cookie,/; Secure/);assert.match(cookie,/HttpOnly/);assert.match(cookie,/SameSite=Strict/);assert.doesNotMatch(cookie,/Domain=/i);
+  const missing=await fetch(base+'/sesion',{method:'POST',headers});assert.equal(missing.status,403);assert.equal(complete.mock.calls.length,0);
+  const success=await fetch(base+'/sesion',{method:'POST',headers:{...headers,Origin:frontend,Cookie:`documenta_google_browser=${browser}; documenta_google_ticket=${ticket}`}});
+  assert.equal(success.status,200);assert.deepEqual(complete.mock.calls.at(-1).arguments,[ticket,browser]);
+  assert.equal(success.headers.getSetCookie().length,2);
+  assert.ok(success.headers.getSetCookie().every(c=>c.includes('Secure')&&c.includes('Expires=Thu, 01 Jan 1970')));
+  assert.equal(success.headers.get('access-control-allow-origin'),frontend);
 });

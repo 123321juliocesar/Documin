@@ -31,7 +31,7 @@ Frontend: `npm run dev` en `frontend` (3002). Backend: `npm run dev` en `backend
 
 El código de autorización, state, nonce y challenge forman parte del protocolo OAuth/OIDC; únicamente se usan en la navegación al proveedor y en el callback del backend. Ningún JWT, secreto de cliente, access token o ID token se incorpora a las URL. Los errores públicos están en español y los registros no incluyen respuestas de Google ni sus credenciales.
 
-Frontend y API deben usar el mismo hostname (`localhost` en ambos, sin mezclarlo con `127.0.0.1`); pueden tener puertos diferentes. En producción se requiere HTTPS en ambos. Las cookies no dependen de cookies de terceros. La vinculación manual de una cuenta tradicional no se realiza en este flujo; requiere un proceso separado con reautenticación.
+En local, frontend y callback usan el mismo hostname (`localhost` en ambos, sin mezclarlo con `127.0.0.1`) y pueden tener puertos diferentes. En producción, el callback público debe tener exactamente el mismo origen HTTPS que el frontend; el backend puede vivir en otro dominio detrás del proxy `/api/`. Ver [configuración de Railway](railway-google-proxy.md). Las cookies no dependen de cookies de terceros. La vinculación manual de una cuenta tradicional no se realiza en este flujo; requiere un proceso separado con reautenticación.
 
 ## Pruebas
 

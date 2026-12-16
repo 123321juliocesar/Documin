@@ -1,0 +1,41 @@
+#!/bin/sh
+# El entrypoint oficial de Nginx carga este archivo antes de envsubst.
+set -eu
+
+: "${PORT:=3002}"
+: "${API_UPSTREAM:=https://documin-production.up.railway.app}"
+case "$PORT" in
+    ''|*[!0-9]*) echo 'PORT debe ser un puerto TCP valido.' >&2; exit 1 ;;
+esac
+if [ "$PORT" -lt 1 ] || [ "$PORT" -gt 65535 ]; then
+    echo 'PORT debe estar entre 1 y 65535.' >&2
+    exit 1
+fi
+
+# Compatibilidad con Compose anterior: backend:3000 equivale a http://backend:3000.
+case "$API_UPSTREAM" in
+    http://*|https://*) ;;
+    *) API_UPSTREAM="http://$API_UPSTREAM" ;;
+esac
+documenta_authority=${API_UPSTREAM#*://}
+case "$documenta_authority" in
+    *[!A-Za-z0-9.:-]*) echo 'API_UPSTREAM contiene caracteres no permitidos.' >&2; exit 1 ;;
+esac
+if ! printf '%s\n' "$documenta_authority" | grep -Eq '^[A-Za-z0-9][A-Za-z0-9.-]*(:[0-9]{1,5})?$'; then
+    echo 'API_UPSTREAM debe ser un origen HTTP(S), sin ruta, credenciales ni parametros.' >&2
+    exit 1
+fi
+API_UPSTREAM_HOST=${documenta_authority%%:*}
+case "$documenta_authority" in
+    *:*)
+        documenta_port=${documenta_authority##*:}
+        if [ "$documenta_port" -lt 1 ] || [ "$documenta_port" -gt 65535 ]; then
+            echo 'El puerto de API_UPSTREAM no es valido.' >&2
+            exit 1
+        fi
+        ;;
+esac
+
+# Solo se sustituyen estas variables de servidor; se conservan las de Nginx.
+export PORT API_UPSTREAM API_UPSTREAM_HOST
+export NGINX_ENVSUBST_FILTER='^(PORT|API_UPSTREAM|API_UPSTREAM_HOST)$'

@@ -1,5 +1,5 @@
 /** Cliente HTTP. Solo solicita rutas reales del backend Express. */
-export const API_BASE_URL = (import.meta.env.PUBLIC_API_URL || (import.meta.env.DEV ? 'http://localhost:3000/api' : '/api')).replace(/\/$/, '');
+export const API_BASE_URL = (import.meta.env.DEV ? (import.meta.env.PUBLIC_API_URL || 'http://localhost:3000/api') : '/api').replace(/\/$/, '');
 const BASE = API_BASE_URL;
 const KEY = 'documenta_session';
 const inFlightReads = new Map();

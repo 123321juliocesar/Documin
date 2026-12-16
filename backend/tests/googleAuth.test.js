@@ -159,3 +159,19 @@ test('configuración incompleta, callback incorrecto o HTTP en producción se re
     const service=crearServicioGoogle({config:configBad});assert.throws(service.configuracion,{code:'GOOGLE_NOT_CONFIGURED'});
   }
 });
+
+test('Railway usa el callback público del frontend y mantiene HTTPS y mismo origen en producción',async()=>{
+  const frontend='https://documenta-ia.up.railway.app';
+  const production={...config,nodeEnv:'production',frontendUrl:frontend,corsOrigins:[frontend],google:{...config.google,callbackUrl:frontend+'/api/auth/google/callback'}};
+  const service=crearServicioGoogle({config:production,repo:{limpiarExpirados:async()=>{},crearFlujo:async()=>{}}});
+  assert.equal(service.configuracion().secure,true);
+  const flow=await service.iniciar();
+  const params=new URL(flow.url).searchParams;
+  assert.equal(params.get('redirect_uri'),frontend+'/api/auth/google/callback');
+  assert.equal(params.get('code_challenge_method'),'S256');
+  assert.ok(params.get('nonce'));assert.ok(params.get('state'));
+  for(const callbackUrl of ['https://documin-production.up.railway.app/api/auth/google/callback',frontend+':8443/api/auth/google/callback','http://documenta-ia.up.railway.app/api/auth/google/callback']) {
+    assert.throws(crearServicioGoogle({config:{...production,google:{...production.google,callbackUrl}}}).configuracion,{code:'GOOGLE_NOT_CONFIGURED'});
+  }
+  assert.throws(crearServicioGoogle({config:{...production,corsOrigins:['https://other.example']}}).configuracion,{code:'GOOGLE_NOT_CONFIGURED'});
+});

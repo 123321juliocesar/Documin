@@ -75,6 +75,9 @@ services:
       DEV_EMAIL_LOG: ${DEV_EMAIL_LOG:-false}
       CORS_ORIGIN: ${CORS_ORIGIN:?Set CORS_ORIGIN to the public frontend origin}
       FRONTEND_URL: ${FRONTEND_URL:?Set FRONTEND_URL to the public frontend URL}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      GOOGLE_CALLBACK_URL: ${GOOGLE_CALLBACK_URL:-}
     expose:
       - "3000"
     restart: unless-stopped
@@ -100,7 +103,8 @@ services:
         PUBLIC_API_URL: ${PUBLIC_API_URL:-/api}
         PUBLIC_SITE_URL: ${PUBLIC_SITE_URL:?Set PUBLIC_SITE_URL to the public frontend URL}
     environment:
-      API_UPSTREAM: backend:3000
+      PORT: "3002"
+      API_UPSTREAM: http://backend:3000
     expose:
       - "3002"
     depends_on:

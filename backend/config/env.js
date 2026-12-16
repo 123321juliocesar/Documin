@@ -55,13 +55,13 @@ const env = {
   nodeEnv: process.env.NODE_ENV || 'development',
   port: Number(process.env.PORT || 3000),
   corsOrigins: (process.env.CORS_ORIGIN || 'http://localhost:3002').split(',').map(s => s.trim()),
-  frontendUrl: (process.env.FRONTEND_URL || 'http://localhost:3002').replace(/\/$/, ''),
+  frontendUrl: (process.env.FRONTEND_URL || 'http://localhost:3002').trim().replace(/\/$/, ''),
   jwtSecret: process.env.JWT_SECRET || '',
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || '1h',
   google: {
     clientId: process.env.GOOGLE_CLIENT_ID || '',
     clientSecret: process.env.GOOGLE_CLIENT_SECRET || '',
-    callbackUrl: process.env.GOOGLE_CALLBACK_URL || '',
+    callbackUrl: (process.env.GOOGLE_CALLBACK_URL || '').trim(),
   },
   recoveryHmacSecret: process.env.RECOVERY_HMAC_SECRET || '',
   db: {

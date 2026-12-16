@@ -42,14 +42,17 @@ async function callback(req,res) {
     const g = Service.configuracion();
     const ticket = await Service.callback(req.query,leerCookie(req,BROWSER));
     res.cookie(TICKET,ticket,{...cookieOptions(g.secure,'/api/auth/google/sesion',60000),sameSite:'strict'});
-    return res.redirect(303,`${env.frontendUrl}/auth/google`);
+    return res.redirect(303,`${g.frontendOrigin}/auth/google`);
   } catch (error) { return errorRedirect(error,res); }
 }
 async function sesion(req,res) {
   const g = Service.configuracion();
   // CORS no sustituye a CSRF: el canje exige el origen exacto del frontend.
   if (req.get('origin') !== g.frontendOrigin) throw new HttpError(403,'Origen no permitido para iniciar sesión.','GOOGLE_ORIGIN_INVALID');
-  try { return res.json(await Service.completar(leerCookie(req,TICKET),leerCookie(req,BROWSER))); }
+  let session;
+  try { session=await Service.completar(leerCookie(req,TICKET),leerCookie(req,BROWSER)); }
   finally { limpiar(res,g.secure); }
+  // Las cookies deben borrarse antes de enviar las cabeceras de la respuesta.
+  return res.json(session);
 }
 module.exports = {iniciar,callback,sesion,leerCookie};
