@@ -1,13 +1,30 @@
 import React,{useEffect,useId,useRef} from 'react';
-import {FileText,X,Search} from '../lib/icons.jsx';
+import {FileText,X,Search,Info,AlertCircle,AlertTriangle,CheckCircle2} from '../lib/icons.jsx';
 import {motion,useIsPresent,useReducedMotion} from 'motion/react';
 import {transitionFor} from '../lib/motion.js';
 
 export const Skeleton=({className='',style={}})=><span className={`skeleton ${className}`.trim()} style={style} aria-hidden="true"/>;
-export const Loading=({text='Cargando información...'})=><div className="loading" role="status" aria-live="polite" aria-busy="true"><span className="spinner" aria-hidden="true"/>{text}</div>;
-export const Empty=({icon:Icon=FileText,title='No hay información todavía',text='',action})=><div className="empty"><div className="icon-chip"><Icon size={23}/></div><h3>{title}</h3><p>{text}</p>{action}</div>;
-export function RequestError({message='No se pudo cargar la información.',onRetry}){
- return <div className="notice error request-error" role="alert"><span>{message}</span>{onRetry&&<button type="button" className="btn btn-outline btn-sm" onClick={onRetry}>Reintentar</button>}</div>;
+export const Loading=({text='Cargando información...'})=><div className="loading" data-ui-state="loading" role="status" aria-live="polite" aria-busy="true"><span className="spinner" aria-hidden="true"/>{text}</div>;
+export const Empty=({icon:Icon=FileText,title='No hay información todavía',text='',action})=><div className="empty ui-state-empty" data-ui-state="empty" role="status"><div className="icon-chip" aria-hidden="true"><Icon size={23}/></div><h3>{title}</h3>{text&&<p>{text}</p>}{action}</div>;
+const stateDetails={
+ loading:{title:'Cargando información...',icon:Info},
+ partial:{title:'Información parcial',icon:Info},
+ imperfect:{title:'Faltan datos por completar',icon:AlertTriangle},
+ error:{title:'No se pudo completar la operación',icon:AlertCircle},
+ success:{title:'Operación completada',icon:CheckCircle2},
+};
+export function StateNotice({state='partial',title,description,action,children}){
+ const details=stateDetails[state]||stateDetails.partial,Icon=details.icon;
+ return <div className={`ui-state ui-state-${state}`} data-ui-state={state} role={state==='error'?'alert':'status'} aria-busy={state==='loading'||undefined}>
+  <span className="ui-state-icon" aria-hidden="true">{state==='loading'?<span className="spinner"/>:<Icon size={19}/>}</span>
+  <div className="ui-state-copy"><strong>{title||details.title}</strong>{description&&<p>{description}</p>}{children}</div>
+  {action&&<div className="ui-state-action">{action}</div>}
+ </div>;
+}
+export function RequestError({message='No se pudo cargar la información.',onRetry,retained=false}){
+ return <StateNotice state={retained?'partial':'error'} description={message} action={onRetry&&<button type="button" className="btn btn-outline btn-sm" onClick={onRetry}>Reintentar</button>}>
+  {retained&&<p>Mostramos los últimos datos disponibles. Pueden haber cambiado; vuelve a actualizar.</p>}
+ </StateNotice>;
 }
 function SkeletonStatus({children}){return <span className="sr-only" role="status" aria-live="polite">{children}</span>;}
 export function DashboardSkeleton(){

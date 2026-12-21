@@ -702,3 +702,51 @@ html[data-contrast='black'] .auth-character .personaje3d-stage::before{opacity:1
   html{scroll-behavior:auto}
   :root *, :root *::before, :root *::after{transition-duration:0ms!important;animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important}
 }
+
+/* Shared feedback states use the active theme and independent contrast palette. */
+.ui-state{display:flex;align-items:flex-start;gap:12px;padding:15px 16px;margin:12px 0;border:1px solid var(--line-strong);border-radius:12px;background:var(--surface,var(--canvas));color:var(--ink);box-shadow:0 2px 8px rgb(0 0 0 / .035);overflow-wrap:anywhere}
+.ui-state-icon{flex:none;display:grid;place-items:center;width:24px;height:24px}
+.ui-state-copy{flex:1;min-width:0;font-size:13px;line-height:1.6}
+.ui-state-copy>strong{display:block;font-size:13px}
+.ui-state-copy p{margin:4px 0 0;color:var(--muted)}
+.ui-state-action{flex:none;align-self:center}
+.ui-state-error{border-inline-start:3px solid var(--danger)}
+.ui-state-success{border-inline-start:3px solid var(--success)}
+.ui-state-partial{border-inline-start:3px dashed var(--muted)}
+.ui-state-imperfect{border-inline-start:3px solid var(--muted)}
+.ui-state-empty{overflow-wrap:anywhere}
+.ui-state-empty .btn{margin-top:8px}
+.offline-status{position:fixed;z-index:110;right:22px;bottom:22px;width:min(330px,calc(100vw - 32px));max-height:calc(100dvh - 32px);overflow:auto;box-sizing:border-box;padding:18px 18px 22px;border:1px solid var(--line);border-radius:18px;background:var(--paper);color:var(--ink);box-shadow:var(--shadow);text-align:center}
+.offline-status[hidden]{display:none!important}
+.offline-dismiss{position:absolute;right:8px;top:8px;font-size:24px;z-index:1}
+.offline-art{position:relative;height:204px;margin:0 auto 8px;width:220px}
+.offline-art img{display:block;margin:auto;height:100%;width:auto;max-width:100%;object-fit:contain;filter:drop-shadow(0 5px 4px rgb(0 0 0 / .12))}
+.offline-wifi{position:absolute;left:12px;top:4px;width:34px;height:34px}
+.offline-status h2{font-size:22px;line-height:1.15;letter-spacing:-.035em;margin:4px 0 7px;font-weight:800}
+.offline-status p{font-size:13px;line-height:1.5;margin:0 0 14px}
+.offline-retry{min-width:164px;white-space:normal}
+.offline-status .offline-detail{font-size:12px;color:var(--muted);margin:12px 0 0}
+@media(max-width:600px){.offline-status{right:16px;bottom:16px}.offline-art{height:180px}}
+.auth-v2{--auth-error:#b42335;--auth-error-bg:#fff1f2}
+:root[data-theme='dark'] .auth-v2{--auth-error:#ff9aa5;--auth-error-bg:#302024}
+:root .auth-v2 :is(.input,.recovery-code-boxes input)[aria-invalid='true']{border:1.5px solid var(--auth-error);background:var(--auth-error-bg);box-shadow:0 0 0 2px color-mix(in srgb,var(--auth-error) 12%,transparent)}
+:root .auth-v2 :is(.input,.recovery-code-boxes input)[aria-invalid='true']:focus{outline:2px solid var(--auth-error);outline-offset:2px}
+:root[data-theme='dark']:not([data-contrast='white']):not([data-contrast='black']) .auth-v2 :is(.input,.recovery-code-boxes input)[aria-invalid='true']{border-color:var(--auth-error)!important;background:var(--auth-error-bg)!important}
+:root[data-theme='dark']:not([data-contrast='white']):not([data-contrast='black']) .auth-v2 :is(.input,.recovery-code-boxes input)[aria-invalid='true']:focus-visible{outline-color:var(--auth-error)!important}
+.auth-field-error{display:flex;align-items:flex-start;gap:7px;color:var(--auth-error);font-size:12px;line-height:1.5;margin:0}
+.auth-field-error>span{font-weight:800;flex:none}
+:root .auth-error-summary{border:1px solid var(--auth-error);color:var(--auth-error);background:var(--auth-error-bg)}
+:root[data-theme='dark']:not([data-contrast='white']):not([data-contrast='black']) .auth-v2 .auth-error-summary{border-color:var(--auth-error)!important;color:var(--auth-error)!important;background:var(--auth-error-bg)!important}
+.auth-error-summary .btn{display:flex;margin-top:10px}
+:root[data-contrast='white'] .auth-v2,:root[data-contrast='black'] .auth-v2{--auth-error:var(--ink);--auth-error-bg:var(--bg)}
+@media(forced-colors:active){:root .auth-v2 .input[aria-invalid='true']{border:2px dashed Mark;box-shadow:none}.auth-field-error{color:CanvasText}}
+:root :is(button,a[href],input,select,textarea,summary,[tabindex]):focus-visible{outline:2px solid var(--focus-color,var(--ink));outline-offset:3px}
+:root :is(.btn,.icon-button,.nav-item,.tab,.table-page-button,.word-format-button)[aria-pressed='true'],
+:root :is(.tab,[role='tab'])[aria-selected='true'],
+:root .table-page-button[aria-current='page']{box-shadow:inset 0 -2px 0 currentColor}
+:root :is(.input,.textarea,.select):user-invalid{border-color:var(--danger);border-style:dashed}
+:root :is(.input,.textarea,.select)[aria-invalid='true']{border-color:var(--danger);border-style:dashed}
+:root :is(button,input,select,textarea):disabled{cursor:not-allowed}
+@media(hover:hover){.card.stat:not(:disabled):hover{border-color:var(--line-strong);box-shadow:0 4px 14px rgb(0 0 0 / .08)}}
+@media(max-width:600px){.ui-state{flex-wrap:wrap}.ui-state-action{margin-inline-start:36px}}
+@media(forced-colors:active){.ui-state{border-color:CanvasText}.ui-state-icon{color:CanvasText}}

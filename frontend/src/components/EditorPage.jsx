@@ -26,6 +26,7 @@ import {
   Empty,
   Modal,
   RequestError,
+  StateNotice,
   Skeleton,
   dateLabel,
 } from "./UI.jsx";
@@ -1003,14 +1004,7 @@ export default function EditorPage({ id, navigate, notify, refresh }) {
               <>
                 <h3>Datos del documento</h3>
                 {structuredTemplate && requiredFields.length > 0 && (
-                  <div
-                    className="notice"
-                    role="alert"
-                    style={{ margin: "0 0 12px" }}
-                  >
-                    Hay campos obligatorios pendientes. Complétalos antes de
-                    previsualizar o exportar.
-                  </div>
+                  <StateNotice state="imperfect" description="Puedes seguir editando el borrador. Completa los campos obligatorios antes de previsualizar o exportar."/>
                 )}
                 {!schema.length && (
                   <p className="hint">

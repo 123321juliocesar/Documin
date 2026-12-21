@@ -11,6 +11,7 @@ export default function PasswordRecoveryForm() {
   const [authorization, setAuthorization] = useState(null), [password, setPassword] = useState(''), [confirmation, setConfirmation] = useState('');
   const [showPassword, setShowPassword] = useState(false), [showConfirmation, setShowConfirmation] = useState(false);
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [notice, setNotice] = useState('');
+  const [errorCode,setErrorCode]=useState('');
   const [resendAt, setResendAt] = useState(0), [now, setNow] = useState(Date.now());
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; request.current?.abort(); }; }, []);
   useEffect(() => {
@@ -32,7 +33,7 @@ export default function PasswordRecoveryForm() {
     try { await action(controller.signal); }
     catch (failure) {
       if (!mounted.current || controller.signal.aborted) return;
-      setError(failure.message || 'No se pudo completar la operación.');
+      setError(failure.message || 'No se pudo completar la operación.');setErrorCode(failure.code||'');
       const retry = Number(failure.extras?.retryAfter);
       if (retry > 0) { setResendAt(Date.now() + retry * 1000); setNow(Date.now()); }
       if (failure.code === 'INVALID_RECOVERY_CODE') { setDigits(Array(6).fill('')); inputs.current[0]?.focus(); }
@@ -68,8 +69,8 @@ export default function PasswordRecoveryForm() {
     event.preventDefault();
     if (!authorization || !tokenSeconds) return;
     await run(async signal => {
-      if (password !== confirmation) throw new Error('Las contraseñas no coinciden.');
-      if (password.length < 10 || new TextEncoder().encode(password).length > 72) throw new Error('Usa al menos 10 caracteres y un máximo de 72 bytes. Reduce los emojis si la contraseña es muy larga.');
+      if (password !== confirmation) throw Object.assign(new Error('Las contraseñas no coinciden.'),{code:'PASSWORD_MISMATCH'});
+      if (password.length < 10 || new TextEncoder().encode(password).length > 72) throw Object.assign(new Error('Usa al menos 10 caracteres y un máximo de 72 bytes. Reduce los emojis si la contraseña es muy larga.'),{code:'PASSWORD_LENGTH'});
       const result = await api.reset(authorization.value, password, confirmation, signal);
       if (!mounted.current || signal.aborted) return;
       clearSession(); setAuthorization(null); setChallenge(null); setPassword(''); setConfirmation(''); setDigits(Array(6).fill(''));
@@ -99,14 +100,14 @@ export default function PasswordRecoveryForm() {
   }[phase];
   return <section className="password-recovery" aria-label="Recuperación de contraseña">
     <div className="auth-v2-heading"><div className="overline">{labels[0]}</div><h2>{labels[1]}</h2><p>{labels[2]}</p></div>
-    {error && <div className="notice error" role="alert">{error}</div>}
+    {error && <div id={`${id}-error`} className="notice error auth-error-summary" role="alert">{error}</div>}
     {notice && <div className="notice success" role="status">{notice}</div>}
     {phase === 'email' && <form onSubmit={sendCode} className="auth-v2-form">
       <div className="form-field"><label htmlFor={`${id}-email`}>Correo de respaldo</label><input id={`${id}-email`} className="input" type="email" autoComplete="email" inputMode="email" required maxLength={150} value={email} disabled={busy} placeholder="respaldo@correo.com" onChange={event => { setEmail(event.target.value); setError(''); }}/></div>
       <button type="submit" className="btn btn-primary btn-full" disabled={busy || resendSeconds > 0} aria-busy={busy}>{busy ? <><LoaderCircle size={18} className="rotate-loading"/> Enviando…</> : resendSeconds ? `Puedes solicitar otro código en ${clock(resendSeconds)}` : <>Enviar código <ArrowRight size={18}/></>}</button>
     </form>}
     {phase === 'code' && <form onSubmit={verifyCode} className="auth-v2-form">
-      <fieldset className="recovery-code" disabled={busy}><legend>Código de seis dígitos</legend><div className="recovery-code-boxes">{digits.map((digit, index) => <input key={index} ref={element => { inputs.current[index] = element; }} aria-label={`Dígito ${index + 1} del código`} type="text" inputMode="numeric" autoComplete={index === 0 ? 'one-time-code' : 'off'} pattern="[0-9]" maxLength={6} required value={digit} onFocus={event => event.target.select()} onChange={event => fillDigits(event.target.value, index)} onPaste={event => { event.preventDefault(); fillDigits(event.clipboardData.getData('text'), index); }} onKeyDown={event => {
+      <fieldset className="recovery-code" disabled={busy}><legend>Código de seis dígitos</legend><div className="recovery-code-boxes">{digits.map((digit, index) => <input key={index} ref={element => { inputs.current[index] = element; }} aria-label={`Dígito ${index + 1} del código`} aria-invalid={Boolean(error&&errorCode==='INVALID_RECOVERY_CODE')||undefined} aria-describedby={error&&errorCode==='INVALID_RECOVERY_CODE'?`${id}-error`:undefined} type="text" inputMode="numeric" autoComplete={index === 0 ? 'one-time-code' : 'off'} pattern="[0-9]" maxLength={6} required value={digit} onFocus={event => event.target.select()} onChange={event => fillDigits(event.target.value, index)} onPaste={event => { event.preventDefault(); fillDigits(event.clipboardData.getData('text'), index); }} onKeyDown={event => {
         if (event.key === 'Backspace' && !digit && index > 0) { event.preventDefault(); setDigits(previous => previous.map((value, i) => i === index - 1 ? '' : value)); inputs.current[index - 1]?.focus(); }
         if (event.key === 'ArrowLeft' && index > 0) { event.preventDefault(); inputs.current[index - 1]?.focus(); }
         if (event.key === 'ArrowRight' && index < 5) { event.preventDefault(); inputs.current[index + 1]?.focus(); }
@@ -117,7 +118,7 @@ export default function PasswordRecoveryForm() {
       <button type="button" className="btn btn-ghost btn-full" disabled={busy} onClick={restart}>Usar otro correo de respaldo</button>
     </form>}
     {phase === 'password' && <form onSubmit={resetPassword} className="auth-v2-form">
-      {[[password, setPassword, showPassword, setShowPassword, 'Nueva contraseña', 'new'], [confirmation, setConfirmation, showConfirmation, setShowConfirmation, 'Confirma la nueva contraseña', 'confirm']].map(([value, update, visible, setVisible, label, key]) => <div className="form-field" key={key}><label htmlFor={`${id}-${key}`}>{label}</label><div className="field-icon-wrap has-trailing"><input id={`${id}-${key}`} className="input" style={{ paddingLeft: 14 }} type={visible ? 'text' : 'password'} required minLength={10} maxLength={72} autoComplete="new-password" value={value} disabled={busy || !tokenSeconds} onChange={event => { update(event.target.value); setError(''); }}/><button type="button" aria-label={`${visible ? 'Ocultar' : 'Mostrar'} ${label.toLowerCase()}`} aria-pressed={visible} onClick={() => setVisible(!visible)}>{visible ? <EyeOff size={19}/> : <Eye size={19}/>}</button></div></div>)}
+      {[[password, setPassword, showPassword, setShowPassword, 'Nueva contraseña', 'new'], [confirmation, setConfirmation, showConfirmation, setShowConfirmation, 'Confirma la nueva contraseña', 'confirm']].map(([value, update, visible, setVisible, label, key]) => <div className="form-field" key={key}><label htmlFor={`${id}-${key}`}>{label}</label><div className="field-icon-wrap has-trailing"><input id={`${id}-${key}`} aria-invalid={Boolean(error&&['PASSWORD_MISMATCH','PASSWORD_LENGTH'].includes(errorCode))||undefined} aria-describedby={error&&['PASSWORD_MISMATCH','PASSWORD_LENGTH'].includes(errorCode)?`${id}-error`:undefined} className="input" style={{ paddingLeft: 14 }} type={visible ? 'text' : 'password'} required minLength={10} maxLength={72} autoComplete="new-password" value={value} disabled={busy || !tokenSeconds} onChange={event => { update(event.target.value); setError(''); }}/><button type="button" aria-label={`${visible ? 'Ocultar' : 'Mostrar'} ${label.toLowerCase()}`} aria-pressed={visible} onClick={() => setVisible(!visible)}>{visible ? <EyeOff size={19}/> : <Eye size={19}/>}</button></div></div>)}
       <p className="hint" role="timer" aria-live="off">{tokenSeconds ? `Autorización válida por ${clock(tokenSeconds)}.` : 'La autorización expiró. Solicita un nuevo código.'}</p>
       <button type="submit" className="btn btn-primary btn-full" disabled={busy || !tokenSeconds} aria-busy={busy}>{busy ? <><LoaderCircle size={18} className="rotate-loading"/> Actualizando…</> : 'Guardar nueva contraseña'}</button>
       <button type="button" className="btn btn-ghost btn-full" disabled={busy} onClick={restart}>Solicitar un nuevo código</button>

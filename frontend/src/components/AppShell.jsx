@@ -37,7 +37,7 @@ export default function AppShell(){
   const sidebarOpen=isMobile?mobileOpen:!sidebarCollapsed;
   const toggleSidebar=()=>{if(isMobile)setMobileOpen(value=>!value);else setSidebarCollapsed(value=>!value);};
   const sidebarToggleLabel=sidebarOpen?'Ocultar menú lateral':'Mostrar menú lateral';
-  const announce=useCallback((message,type='info')=>{const id=Math.random().toString(36).slice(2);setToasts(t=>[...t,{id,message,type}]);setTimeout(()=>setToasts(t=>t.filter(x=>x.id!==id)),4500);},[]);
+  const announce=useCallback((message,type='info')=>{const id=Math.random().toString(36).slice(2);setToasts(t=>[...t,{id,message,type}]);if(!['error','partial'].includes(type))setTimeout(()=>setToasts(t=>t.filter(x=>x.id!==id)),6000);},[]);
   const notify=useCallback((message,type='success')=>{
     if(type==='error')emitFeedback('error',{message,onVisual:announce});
     else if(type==='cancelled')emitFeedback('cancelacion',{message,onVisual:announce});
@@ -94,7 +94,7 @@ export default function AppShell(){
       </main>
     </div>
     <ScrollRail target=".app-main" />
-    <div aria-live="polite" className="toast-stack">{toasts.map(t=><div key={t.id} role={t.type==='error'?'alert':'status'} className={'toast '+t.type}>{t.type==='error'?<AlertCircle size={17}/>:t.type==='success'?<CheckCircle2 size={17}/>:<Info size={17}/>}<span style={{flex:1}}>{t.message}</span><button aria-label="Cerrar notificación" onClick={()=>setToasts(ts=>ts.filter(x=>x.id!==t.id))} style={{color:'white',border:0,background:'transparent',cursor:'pointer'}}>×</button></div>)}</div>
+    <div className="toast-stack">{toasts.map(t=><div key={t.id} role={t.type==='error'?'alert':'status'} data-ui-state={t.type} className={'toast '+t.type}>{t.type==='error'?<AlertCircle size={17}/>:t.type==='success'?<CheckCircle2 size={17}/>:<Info size={17}/>}<span style={{flex:1}}>{t.type==='partial'&&<strong>Resultado parcial. </strong>}{t.message}</span><button type="button" aria-label="Cerrar notificación" onClick={()=>setToasts(ts=>ts.filter(x=>x.id!==t.id))} style={{color:'inherit',border:0,background:'transparent',cursor:'pointer'}}>×</button></div>)}</div>
   </div>;
 }
 function HelpPage({navigate}){return <><div className="page-heading"><div><h1 className="page-title">Centro de ayuda</h1><p className="page-subtitle">Respuestas rápidas para continuar trabajando.</p></div></div><div style={{display:'grid',gap:12,maxWidth:800}}>{[

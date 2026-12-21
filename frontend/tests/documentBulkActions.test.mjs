@@ -75,7 +75,7 @@ test('eliminar todo solo borra archivados, respeta No y comunica un resultado pa
   page.button(' Eliminar todo').props.onClick();
   await page.button('Sí').props.onClick();
   assert.deepEqual(page.calls, Array.from({ length: 8 }, (_, i) => ['delete', i + 1]));
-  assert.equal(page.notices[0][1], 'error');
+  assert.equal(page.notices[0][1], 'partial');
   assert.match(page.notices[0][0], /Se eliminaron 7 de 8/);
   page.button(' Eliminar todo').props.onClick();
   assert.match(text(page.modal()), /Se eliminará definitivamente 1 documento/);
@@ -97,4 +97,15 @@ test('los botones están desactivados si no hay registros y no se ofrecen en Mis
   const saved = await openList('documentos', docs(2, 'guardado'));
   assert.equal(saved.button(' Archivar todo'), undefined);
   assert.equal(saved.button(' Eliminar todo'), undefined);
+});
+
+test('una búsqueda sin coincidencias permite limpiar sin confundirla con una lista vacía', async () => {
+  const page = await openList('documentos', docs(2, 'guardado'));
+  page.search('Sin coincidencias');
+  const empty = find(page.render(), node => node.props.title === 'No hay resultados para esta búsqueda');
+  assert.ok(empty);
+  assert.equal(text(empty.props.action), 'Limpiar búsqueda');
+  empty.props.action.props.onClick();
+  assert.equal(find(page.render(), node => node.props.title === 'No hay resultados para esta búsqueda'), undefined);
+  assert.equal(page.calls.length, 0, 'limpiar el filtro no modifica documentos');
 });

@@ -1,5 +1,6 @@
 ---
 import '../styles/global.css';
+import ConnectionStatus from '../components/ConnectionStatus.jsx';
 const {
   title = 'Documenta IA | Crea documentos y contratos fácilmente',
   description = 'Crea, edita y organiza documentos y contratos con plantillas dinámicas, autoguardado y asistencia de inteligencia artificial.',
@@ -106,6 +107,7 @@ const locale = Astro.currentLocale || 'es';
     <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Cambiar a modo oscuro" title="Cambiar a modo oscuro" aria-pressed="false">☾</button>
     </div>
     <slot />
+    <ConnectionStatus client:load />
     <script is:inline>
       (() => {
         const button = document.getElementById('theme-toggle');

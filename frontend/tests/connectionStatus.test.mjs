@@ -1,0 +1,56 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import vm from 'node:vm';
+import ts from 'typescript';
+
+const source=await readFile(new URL('../src/components/ConnectionStatus.jsx',import.meta.url),'utf8');
+const code=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.React,esModuleInterop:true}}).outputText;
+function setup(fetchImpl=async()=>({ok:true})){
+ const slots=[],effects=[],events=new Map(),calls=[],timers=new Map();let cursor=0,number=0;
+ const React={createElement:(type,props,...children)=>({type,props:{...props,children}}),
+  useState(initial){const i=cursor++;if(!(i in slots))slots[i]=initial;return[slots[i],next=>{slots[i]=typeof next==='function'?next(slots[i]):next;}];},
+  useRef(initial){const i=cursor++;return slots[i]||=( {current:initial});},
+  useEffect(fn){const i=cursor++;if(!slots[i]){slots[i]=true;effects.push(fn);}},
+ };
+ const navigator={onLine:true},exports={};
+ const window={addEventListener:(key,fn)=>events.set(key,fn),removeEventListener:key=>events.delete(key),setTimeout:fn=>{timers.set(++number,fn);return number;},clearTimeout:id=>timers.delete(id)};
+ vm.runInNewContext(code,{exports,window,navigator,AbortController,fetch:(...args)=>{calls.push(args);return fetchImpl(...args);},require:()=>({__esModule:true,default:React,...React})});
+ const render=()=>{cursor=0;const tree=exports.default();while(effects.length)effects.shift()();return tree;};
+ render();
+ const find=(node,predicate)=>!node||typeof node!=='object'?null:Array.isArray(node)?node.map(child=>find(child,predicate)).find(Boolean):predicate(node)?node:find(node.props.children,predicate);
+ const button=()=>find(render(),node=>node.type==='button'&&node.props.className.includes('offline-retry'));
+ return {render,button,calls,timers,disconnect(){navigator.onLine=false;events.get('offline')();},connect(){navigator.onLine=true;events.get('online')();},navigator,
+  close(){find(render(),node=>node.type==='button'&&node.props.className.includes('offline-dismiss')).props.onClick();}};
+}
+
+test('el osito se carga antes del corte y el aviso aparece y se puede cerrar sin desmontar formularios',()=>{
+ const app=setup();assert.equal(app.render().props.hidden,true);
+ const tree=app.render();const art=tree.props.children[1];
+ assert.equal(art.props.children[1].props.src,'/offline-bear.png');
+ assert.equal(art.props.children[1].props.loading,'eager');
+ app.disconnect();assert.equal(app.render().props.hidden,false);
+ app.close();assert.equal(app.render().props.hidden,true);
+ app.connect();app.disconnect();assert.equal(app.render().props.hidden,false);
+ assert.equal(app.calls.length,0);
+});
+test('reintentar sin red no envía peticiones, al recuperar la conexión solo comprueba un recurso público',async()=>{
+ const app=setup();app.disconnect();await app.button().props.onClick();assert.equal(app.calls.length,0);
+ app.navigator.onLine=true;
+ await app.button().props.onClick();assert.equal(app.render().props.hidden,true);
+ assert.equal(app.calls.length,1);
+ assert.match(app.calls[0][0],/^\/brand-mark.svg\?connection=/);
+ assert.equal(app.calls[0][1].credentials,'omit');assert.equal(app.calls[0][1].cache,'no-store');
+ assert.equal(app.calls[0][1].body,undefined);assert.equal(app.timers.size,0);
+});
+test('un fallo conserva el aviso y bloquea clics duplicados mientras se comprueba la conexión',async()=>{
+ let reject;const app=setup(()=>new Promise((resolve,fail)=>{reject=fail;}));app.disconnect();app.navigator.onLine=true;
+ const retry=app.button().props.onClick;const pending=retry();await retry();
+ assert.equal(app.calls.length,1);assert.equal(app.button().props.disabled,true);
+ reject(new Error('network'));await pending;
+ assert.equal(app.render().props.hidden,false);assert.equal(app.button().props.disabled,false);assert.equal(app.timers.size,0);
+});
+test('la ilustración y el componente se incluyen localmente para todas las páginas',async()=>{
+ const image=await readFile(new URL('../public/offline-bear.png',import.meta.url));assert.equal(image.readUInt32BE(0),0x89504e47);
+ const layout=await readFile(new URL('../src/layouts/BaseLayout.astro',import.meta.url),'utf8');assert.match(layout,/<ConnectionStatus client:load/);
+});

@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
 import ts from 'typescript';
 import * as settings from '../src/lib/motion.js';
+import * as authErrors from '../src/lib/authErrors.js';
 
 async function compile(file) {
   return ts.transpileModule(await readFile(new URL('../src/components/' + file, import.meta.url), 'utf8'), {
@@ -36,22 +37,24 @@ function hooks() {
   return { React, render(fn) { cursor = 0; const tree = fn(); while (effects.length) effects.shift()(); return tree; } };
 }
 
-async function auth(mode = 'login') {
+async function auth(mode = 'login', failure) {
   const h = hooks(), listeners = new Map(), requests = [], pushed = [], assigned = [], saved = [];
   const location = { pathname: mode === 'register' ? '/registro' : '/ingresar', search: '',
     assign: path => assigned.push(path), replace: path => assigned.push(path) };
   const window = { location, history: { state: null, pushState(state, title, path) { pushed.push(path); location.pathname = path; } },
     addEventListener: (key, fn) => listeners.set(key, fn), removeEventListener: key => listeners.delete(key), setTimeout: fn => fn() };
-  const document = { title: '' }, exports = {}, Stub = () => null;
+  const focused = [];
+  const document = { title: '', getElementById: id => ({ focus: () => focused.push(id) }) }, exports = {}, Stub = () => null;
   const api = {
     register: async value => { requests.push(['register', value]); return {}; },
-    login: async value => { requests.push(['login', value]); return { token: 'test-session' }; },
+    login: async value => { requests.push(['login', value]); if(failure)throw failure; return { token: 'test-session' }; },
     googleStartUrl: (mode, remember) => { requests.push(['google', mode, remember]); return '/api/auth/google'; },
   };
-  vm.runInNewContext(await compile('AuthPage.jsx'), { exports, window, document, location, URLSearchParams,
+  vm.runInNewContext(await compile('AuthPage.jsx'), { exports, window, document, location, URLSearchParams, TextEncoder,
     require(name) {
       if (name === 'react') return { __esModule: true, default: h.React, ...h.React };
       if (name.endsWith('/motion.js')) return settings;
+      if (name.endsWith('/authErrors.js')) return authErrors;
       if (name.endsWith('/api.js')) return { api, getSession: () => null, saveSession: (...args) => saved.push(args) };
       if (name.endsWith('/feedback.js')) return { emitFeedback: () => 0 };
       if (name.endsWith('/googleAuth.js')) return { googleErrors: {} };
@@ -60,7 +63,7 @@ async function auth(mode = 'login') {
   const render = () => h.render(() => exports.default({ mode }));
   const go = next => find(render(), node => node.type === 'a' && node.props.href === (next === 'register' ? '/registro' : '/ingresar')
     && Object.hasOwn(node.props, 'aria-current')).props.onClick({ button: 0, preventDefault() {} });
-  return { render, go, requests, pushed, assigned, saved, document,
+  return { render, go, requests, pushed, assigned, saved, document, focused,
     pop(path) { location.pathname = path; listeners.get('popstate')(); } };
 }
 
@@ -78,6 +81,54 @@ test('login/registro cambian sin recargar; Atrás restaura modo y el osito manti
   view.pop('/ingresar'); const login = view.render();
   assert.ok(!find(login, node => node.props?.autoComplete === 'given-name'));
   assert.equal(view.document.title, 'Iniciar sesión · Documenta IA'); assert.equal(view.pushed.length, 1);
+});
+
+test('credenciales incorrectas marcan ambos campos y al corregirlas se limpia el error sin perder datos', async () => {
+  const view=await auth('login',{code:'INVALID_CREDENTIALS',status:401});
+  const input=kind=>find(view.render(),node=>node.props?.autoComplete===kind);
+  input('email').props.onChange({target:{value:'ana@example.com'}});
+  input('current-password').props.onChange({target:{value:'clave-incorrecta'}});
+  await find(view.render(),node=>node.type==='form').props.onSubmit({preventDefault(){}});
+  for(const kind of ['email','current-password']){
+    const field=input(kind);assert.equal(field.props['aria-invalid'],true);
+    assert.ok(field.props['aria-describedby'].endsWith('-error'));
+  }
+  assert.ok(view.focused.at(-1).endsWith('correo'));
+  input('current-password').props.onChange({target:{value:'corregida'}});
+  assert.equal(input('email').props['aria-invalid'],undefined);
+  assert.equal(input('email').props.value,'ana@example.com');
+  assert.equal(find(view.render(),node=>node.props?.role==='alert'),undefined);
+});
+
+test('los errores de conexión conservan los datos sin culpar a las credenciales ni reenviar automáticamente', async () => {
+  const view=await auth('login',{code:'NETWORK',status:0});
+  const input=kind=>find(view.render(),node=>node.props?.autoComplete===kind);
+  input('email').props.onChange({target:{value:'ana@example.com'}});
+  input('current-password').props.onChange({target:{value:'clave'}});
+  await find(view.render(),node=>node.type==='form').props.onSubmit({preventDefault(){}});
+  const error=find(view.render(),node=>node.props?.role==='alert');
+  assert.ok(error);assert.ok(find(error,node=>node.type==='button'));
+  assert.equal(input('email').props['aria-invalid'],undefined);
+  assert.equal(input('email').props.value,'ana@example.com');
+  assert.equal(view.requests.length,1);
+});
+
+test('las validaciones de campo muestran ayuda y el servidor caído no marca campos como incorrectos', () => {
+  assert.equal(authErrors.authFieldMessage({valid:false,valueMissing:true}),'Completa este campo.');
+  assert.match(authErrors.authFieldMessage({valid:false,typeMismatch:true}),/correo válido/);
+  assert.deepEqual(authErrors.describeAuthError({status:503},'login').fields,{});
+  assert.equal(authErrors.describeAuthError({status:429},'login').kind,'rate');
+  assert.deepEqual(authErrors.describeAuthError({code:'VALIDATION',extras:{fieldErrors:{nombres:['Too small']}}},'register').fields,{nombres:'Revisa los datos de este campo.'});
+});
+
+test('un campo obligatorio inválido se asocia con su mensaje de ayuda',async()=>{
+ const view=await auth();
+ const input=find(view.render(),node=>node.props?.autoComplete==='email');
+ find(view.render(),node=>node.type==='form').props.onInvalid({target:{id:input.props.id,validity:{valid:false,valueMissing:true}}});
+ const invalid=find(view.render(),node=>node.props?.autoComplete==='email');
+ assert.equal(invalid.props['aria-invalid'],true);
+ assert.ok(find(view.render(),node=>node.props?.id===invalid.props['aria-describedby']));
+ assert.equal(view.requests.length,0);
 });
 
 test('Google usa el modo activo y las validaciones y registro tradicional se conservan', async () => {
