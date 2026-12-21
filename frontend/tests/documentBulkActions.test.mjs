@@ -24,7 +24,7 @@ async function openList(kind, documents, override = {}) {
   };
   const Modal = () => null, SearchInput = () => null, Stub = () => null;
   const api = {
-    docs: async () => structuredClone(documents),
+    docs: async () => { if(override.loadError)throw override.loadError;return structuredClone(documents); },
     archive: async id => { calls.push(['archive', id]); await override.archive?.(id); },
     deleteArchivedDoc: async id => { calls.push(['delete', id]); await override.delete?.(id); },
   };
@@ -108,4 +108,13 @@ test('una búsqueda sin coincidencias permite limpiar sin confundirla con una li
   empty.props.action.props.onClick();
   assert.equal(find(page.render(), node => node.props.title === 'No hay resultados para esta búsqueda'), undefined);
   assert.equal(page.calls.length, 0, 'limpiar el filtro no modifica documentos');
+});
+
+test('Mis documentos muestra el estado de error recuperable cuando falla la carga inicial',async()=>{
+ const message='No se pudo contactar con el servidor. Verifica tu conexión e inténtalo de nuevo.';
+ const page=await openList('documentos',[],{loadError:new Error(message)});
+ const failure=find(page.render(),node=>node.props.message===message);
+ assert.ok(failure);assert.equal(failure.props.retained,false);
+ assert.equal(typeof failure.props.onRetry,'function');
+ assert.equal(find(page.render(),node=>node.props.title==='Aún no tienes documentos guardados'),undefined);
 });

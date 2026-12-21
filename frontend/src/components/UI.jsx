@@ -22,9 +22,23 @@ export function StateNotice({state='partial',title,description,action,children})
  </div>;
 }
 export function RequestError({message='No se pudo cargar la información.',onRetry,retained=false}){
- return <StateNotice state={retained?'partial':'error'} description={message} action={onRetry&&<button type="button" className="btn btn-outline btn-sm" onClick={onRetry}>Reintentar</button>}>
+ return <ErrorState state={retained?'partial':'error'} description={message} action={onRetry&&<button type="button" className="btn btn-primary" onClick={onRetry}><span aria-hidden="true">↻</span>Intentar de nuevo</button>}>
   {retained&&<p>Mostramos los últimos datos disponibles. Pueden haber cambiado; vuelve a actualizar.</p>}
- </StateNotice>;
+ </ErrorState>;
+}
+export function ErrorState({state='error',description,action,children}){
+ const connection=description?.includes('No se pudo contactar con el servidor')||description?.includes('El servidor tardó demasiado');
+ const title=connection?'No podemos conectar con el servidor':state==='partial'?'Información parcial':'No se pudo cargar la información.';
+ return <section className={`request-error-state is-${state}`} data-ui-state={state} role={state==='error'?'alert':'status'}>
+  <div className="request-error-art" aria-hidden="true">
+   {connection&&<svg className="request-error-wifi" viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round"><path d="M3 10a22 22 0 0 1 23-2M7 15a15 15 0 0 1 15-2M11 20a8 8 0 0 1 6-2M16 25h.01M4 28 28 4"/></svg>}
+   <img src="/offline-bear.png" width="512" height="768" alt="" loading="eager" decoding="async"/>
+  </div>
+  <div className="request-error-copy"><h2>{title}</h2>
+   <p className="request-error-message"><span aria-hidden="true">!</span><span>{description}</span></p>
+   {children}{action&&<div className="request-error-actions">{action}</div>}
+  </div>
+ </section>;
 }
 function SkeletonStatus({children}){return <span className="sr-only" role="status" aria-live="polite">{children}</span>;}
 export function DashboardSkeleton(){

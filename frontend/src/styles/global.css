@@ -716,6 +716,24 @@ html[data-contrast='black'] .auth-character .personaje3d-stage::before{opacity:1
 .ui-state-imperfect{border-inline-start:3px solid var(--muted)}
 .ui-state-empty{overflow-wrap:anywhere}
 .ui-state-empty .btn{margin-top:8px}
+.request-error-state{display:flex;flex-direction:column;align-items:center;gap:12px;padding:24px;margin:16px 0;border:1px solid var(--line);border-radius:16px;background:var(--paper);color:var(--ink);text-align:center;overflow-wrap:anywhere}
+.request-error-art{position:relative;width:220px;height:210px;flex:none}
+.request-error-art img{display:block;height:100%;width:auto;max-width:100%;margin:auto;object-fit:contain;filter:drop-shadow(0 5px 4px rgb(0 0 0 / .1))}
+.request-error-wifi{position:absolute;top:5px;left:16px;width:34px;height:34px}
+.request-error-copy{min-width:0;max-width:580px}
+.request-error-copy h2{font-size:22px;font-weight:800;line-height:1.2;letter-spacing:-.035em;margin:0 0 12px}
+.request-error-copy>p:not(.request-error-message){font-size:13px;color:var(--muted)}
+.request-error-message{display:flex;align-items:flex-start;justify-content:center;gap:9px;padding:12px 15px;margin:0;border:1px solid var(--danger);border-radius:10px;color:var(--ink);font-size:13px;line-height:1.6}
+.request-error-message>span:first-child{color:var(--danger);font-weight:800}
+.request-error-actions{margin-top:16px}
+.request-error-state.is-partial{flex-direction:row;text-align:left;justify-content:center}
+.request-error-state.is-partial .request-error-art{width:110px;height:140px}
+.request-error-state.is-partial .request-error-wifi{left:0;width:26px;height:26px}
+.request-error-state.is-partial .request-error-message{border-color:var(--line-strong);justify-content:flex-start}
+/* The section already shows the bear and recovery action; avoid a duplicate popup. */
+body:has(.request-error-state) .offline-status{display:none!important}
+@media(max-width:600px){.request-error-state{padding:20px 14px}.request-error-state.is-partial{flex-direction:column;text-align:center}.request-error-art{height:180px}.request-error-copy h2{font-size:20px}}
+@media(forced-colors:active){.request-error-message{border-color:CanvasText}.request-error-message>span:first-child{color:CanvasText}}
 .offline-status{position:fixed;z-index:110;right:22px;bottom:22px;width:min(330px,calc(100vw - 32px));max-height:calc(100dvh - 32px);overflow:auto;box-sizing:border-box;padding:18px 18px 22px;border:1px solid var(--line);border-radius:18px;background:var(--paper);color:var(--ink);box-shadow:var(--shadow);text-align:center}
 .offline-status[hidden]{display:none!important}
 .offline-dismiss{position:absolute;right:8px;top:8px;font-size:24px;z-index:1}

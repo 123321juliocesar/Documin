@@ -31,8 +31,24 @@ test('un error ofrece reintento y los datos conservados se presentan como parcia
     assert.equal(wrapper.props.state, retained ? 'partial' : 'error');
     wrapper.props.action.props.onClick();
     assert.equal(wrapper.props.action.props.type, 'button');
+    const state=wrapper.type(wrapper.props);
+    assert.equal(state.props.role,retained?'status':'alert');
+    const bear=find(state,node=>node.type==='img');
+    assert.equal(bear.props.src,'/offline-bear.png');
+    assert.equal(bear.props.loading,'eager');
+    assert.ok(find(state,node=>node.type==='h2'));
+    assert.ok(find(state,node=>node.props.className==='request-error-message'));
   }
   assert.equal(calls, 2);
+});
+
+test('el fallo de conexión de la captura muestra el osito dentro de la sección sin depender de eventos globales',()=>{
+ const wrapper=exports.RequestError({message:'No se pudo contactar con el servidor. Verifica tu conexión e inténtalo de nuevo.',onRetry(){}});
+ const tree=wrapper.type(wrapper.props);
+ assert.equal(find(tree,node=>node.type==='h2').props.children[0],'No podemos conectar con el servidor');
+ assert.ok(find(tree,node=>node.type==='img'));
+ assert.ok(find(tree,node=>node.type==='button'));
+ assert.ok(find(tree,node=>node.type==='svg'));
 });
 test('el estado vacío conserva la acción útil y el éxito no se anuncia como error', () => {
   let calls = 0;
