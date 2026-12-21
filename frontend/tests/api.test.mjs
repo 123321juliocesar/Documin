@@ -74,6 +74,21 @@ test('request aborts a stalled fetch at its deadline and reports REQUEST_TIMEOUT
   assert.equal(timers.cleared.length, 1);
 });
 
+test('NETWORK avisa al osito aunque el navegador siga en línea y solo conserva un endpoint público',async t=>{
+ const {request}=await loadApi(t,async()=>{throw new TypeError('Failed to fetch');});
+ const events=[];window.dispatchEvent=event=>events.push(event.type);
+ await assert.rejects(request('/plantillas'),{code:'NETWORK'});
+ assert.deepEqual(events,['documenta:connection-failed']);
+ assert.deepEqual(window.__documentaConnectionFailure,{probeUrl:'http://localhost:3000/api/tipos-documento'});
+});
+test('las credenciales incorrectas y las cancelaciones no activan el aviso del osito',async t=>{
+ const {request}=await loadApi(t,async()=>new Response(JSON.stringify({error:'Credenciales incorrectas',code:'INVALID_CREDENTIALS'}),{status:401}));
+ const events=[];window.dispatchEvent=event=>events.push(event.type);
+ await assert.rejects(request('/auth/login',{auth:false,method:'POST',body:{}}),{code:'INVALID_CREDENTIALS'});
+ assert.ok(!events.includes('documenta:connection-failed'));
+ assert.equal(window.__documentaConnectionFailure,undefined);
+});
+
 test('external cancellation reaches fetch, remains AbortError and removes its deadline and listener', async t => {
   const timers = clock(t);
   const external = new AbortController();

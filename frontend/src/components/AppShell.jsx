@@ -46,6 +46,7 @@ export default function AppShell(){
   },[announce]);
   const nav=useCallback(async(view,id)=>{if(typeof window!=='undefined'&&window.__documentaAntesSalir){const autorizado=await window.__documentaAntesSalir();if(!autorizado)return;}const params=new URLSearchParams(); if(view!=='inicio')params.set('vista',view);if(id)params.set('id',String(id));history.pushState({},'',`/app${params.size?'?'+params.toString():''}`);startTransition(()=>setRoute({view,id:id||null}));setMobileOpen(false);document.querySelector(".app-main")?.scrollTo({top:0,behavior:"instant"});},[]);
   const refresh=useCallback(()=>setReload(x=>x+1),[]);
+  useEffect(()=>{window.addEventListener('documenta:connection-restored',refresh);return()=>window.removeEventListener('documenta:connection-restored',refresh);},[refresh]);
   useEffect(()=>{const onEsc=(e)=>{if(e.key==='Escape'&&mobileOpen)closeSidebar();};window.addEventListener('keydown',onEsc);return()=>window.removeEventListener('keydown',onEsc);},[mobileOpen,closeSidebar]);
   useEffect(()=>{const routeHandler=()=>startTransition(()=>setRoute(currentRoute())); routeHandler();window.addEventListener('popstate',routeHandler);return()=>window.removeEventListener('popstate',routeHandler);},[]);
   useEffect(()=>{
@@ -82,7 +83,7 @@ export default function AppShell(){
         <ViewTransition transitionKey={route.view+':'+(route.id||'')}>
         {route.view==='inicio'&&<Dashboard navigate={nav} reload={reload} notify={notify}/>}
         {route.view==='chat'&&<ChatPage navigate={nav} notify={notify} refresh={refresh}/>}
-        {route.view==='plantillas'&&<Templates navigate={nav} notify={notify} refresh={refresh} admin={admin}/>}
+        {route.view==='plantillas'&&<Templates navigate={nav} notify={notify} refresh={refresh} admin={admin} reload={reload}/>}
         {['documentos','borradores','archivados'].includes(route.view)&&<Documents kind={route.view} navigate={nav} notify={notify} refresh={refresh} reload={reload}/>}
         {route.view==='editor'&&<EditorPage key={route.id||'nuevo'} id={route.id} navigate={nav} notify={notify} refresh={refresh}/>}
         {route.view==='configuracion'&&<SettingsPage user={user} onUpdated={(u)=>{setProfile(u);refresh();}} notify={notify}/>}

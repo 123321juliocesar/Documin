@@ -6,7 +6,7 @@ import ts from 'typescript';
 
 const source=await readFile(new URL('../src/components/ConnectionStatus.jsx',import.meta.url),'utf8');
 const code=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.React,esModuleInterop:true}}).outputText;
-function setup(fetchImpl=async()=>({ok:true})){
+function setup(fetchImpl=async()=>({ok:true}),earlyFailure=false){
  const slots=[],effects=[],events=new Map(),calls=[],timers=new Map();let cursor=0,number=0;
  const React={createElement:(type,props,...children)=>({type,props:{...props,children}}),
   useState(initial){const i=cursor++;if(!(i in slots))slots[i]=initial;return[slots[i],next=>{slots[i]=typeof next==='function'?next(slots[i]):next;}];},
@@ -14,13 +14,14 @@ function setup(fetchImpl=async()=>({ok:true})){
   useEffect(fn){const i=cursor++;if(!slots[i]){slots[i]=true;effects.push(fn);}},
  };
  const navigator={onLine:true},exports={};
- const window={addEventListener:(key,fn)=>events.set(key,fn),removeEventListener:key=>events.delete(key),setTimeout:fn=>{timers.set(++number,fn);return number;},clearTimeout:id=>timers.delete(id)};
- vm.runInNewContext(code,{exports,window,navigator,AbortController,fetch:(...args)=>{calls.push(args);return fetchImpl(...args);},require:()=>({__esModule:true,default:React,...React})});
+ const dispatched=[];
+ const window={__documentaConnectionFailure:earlyFailure?{probeUrl:'http://localhost:3000/api/tipos-documento'}:null,dispatchEvent:event=>{dispatched.push(event.type);events.get(event.type)?.();},addEventListener:(key,fn)=>events.set(key,fn),removeEventListener:key=>events.delete(key),setTimeout:fn=>{timers.set(++number,fn);return number;},clearTimeout:id=>timers.delete(id)};
+ vm.runInNewContext(code,{exports,window,navigator,Event,AbortController,fetch:(...args)=>{calls.push(args);return fetchImpl(...args);},require:()=>({__esModule:true,default:React,...React})});
  const render=()=>{cursor=0;const tree=exports.default();while(effects.length)effects.shift()();return tree;};
  render();
  const find=(node,predicate)=>!node||typeof node!=='object'?null:Array.isArray(node)?node.map(child=>find(child,predicate)).find(Boolean):predicate(node)?node:find(node.props.children,predicate);
  const button=()=>find(render(),node=>node.type==='button'&&node.props.className.includes('offline-retry'));
- return {render,button,calls,timers,disconnect(){navigator.onLine=false;events.get('offline')();},connect(){navigator.onLine=true;events.get('online')();},navigator,
+ return {render,button,calls,timers,dispatched,failServer(){window.__documentaConnectionFailure={probeUrl:'http://localhost:3000/api/tipos-documento'};window.dispatchEvent(new Event('documenta:connection-failed'));},disconnect(){navigator.onLine=false;events.get('offline')();},connect(){navigator.onLine=true;events.get('online')();},navigator,
   close(){find(render(),node=>node.type==='button'&&node.props.className.includes('offline-dismiss')).props.onClick();}};
 }
 
@@ -33,6 +34,23 @@ test('el osito se carga antes del corte y el aviso aparece y se puede cerrar sin
  app.close();assert.equal(app.render().props.hidden,true);
  app.connect();app.disconnect();assert.equal(app.render().props.hidden,false);
  assert.equal(app.calls.length,0);
+});
+
+test('un fallo del backend muestra el osito aunque navigator.onLine sea true y comprueba el backend al reintentar',async()=>{
+ const app=setup();app.failServer();assert.equal(app.navigator.onLine,true);assert.equal(app.render().props.hidden,false);
+ assert.equal(app.render().props['aria-label'],'No podemos conectar con el servidor');
+ app.disconnect();assert.equal(app.render().props['aria-label'],'Sin conexión a internet');
+ app.connect();assert.equal(app.render().props.hidden,false);
+ await app.button().props.onClick();assert.equal(app.render().props.hidden,true);
+ assert.equal(app.calls[0][0],'http://localhost:3000/api/tipos-documento');
+ assert.equal(app.calls[0][1].credentials,'omit');assert.equal(app.calls[0][1].body,undefined);
+ assert.ok(app.dispatched.includes('documenta:connection-restored'));
+});
+test('también recupera un fallo ocurrido antes de hidratar el aviso y no lo oculta si el backend sigue caído',async()=>{
+ const app=setup(async()=>({ok:false,status:502}),true);
+ assert.equal(app.render().props.hidden,false);
+ await app.button().props.onClick();assert.equal(app.render().props.hidden,false);
+ assert.ok(!app.dispatched.includes('documenta:connection-restored'));
 });
 test('reintentar sin red no envía peticiones, al recuperar la conexión solo comprueba un recurso público',async()=>{
  const app=setup();app.disconnect();await app.button().props.onClick();assert.equal(app.calls.length,0);

@@ -1294,5 +1294,6 @@
   "offlineChecking": "Tinkuyniykita qhawachkan...",
   "offlineDismiss": "Tinkuy willakuyta wisq'ay",
   "offlineStillDisconnected": "Mana tinkuyllaraq kachkanki. Wifi utaq willay tinkuyta llamk'achiy hinaspa yapamanta ruray.",
-  "offlineRetryFailed": "Manaraq tinkuyta atiykuchu. Tinkuyniykita qhaway hinaspa yapamanta ruray."
+  "offlineRetryFailed": "Manaraq tinkuyta atiykuchu. Tinkuyniykita qhaway hinaspa yapamanta ruray.",
+  "connectionServerUnavailable": "Aypaqman mana tinkuyta atiykuchu"
 }

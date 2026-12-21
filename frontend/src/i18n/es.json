@@ -1294,5 +1294,6 @@
   "offlineChecking": "Comprobando conexión...",
   "offlineDismiss": "Cerrar aviso de conexión",
   "offlineStillDisconnected": "Sigues sin conexión. Activa el wifi o los datos e inténtalo de nuevo.",
-  "offlineRetryFailed": "Todavía no podemos conectar. Revisa tu conexión e inténtalo de nuevo."
+  "offlineRetryFailed": "Todavía no podemos conectar. Revisa tu conexión e inténtalo de nuevo.",
+  "connectionServerUnavailable": "No podemos conectar con el servidor"
 }

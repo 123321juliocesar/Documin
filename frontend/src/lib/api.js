@@ -20,7 +20,15 @@ export function clearSession() {
   sessionStorage.removeItem(KEY); localStorage.removeItem(KEY);
 }
 export const isAdmin = (user) => user?.rol === 'Administrador' || user?.rol_nombre === 'Administrador';
-export class ApiError extends Error { constructor(message, status, code, extras) { super(message); this.name='ApiError'; this.status=status; this.code=code; this.extras=extras; } }
+export class ApiError extends Error { constructor(message, status, code, extras) {
+  super(message); this.name='ApiError'; this.status=status; this.code=code; this.extras=extras;
+  if(typeof window!=='undefined'&&(['NETWORK','REQUEST_TIMEOUT'].includes(code)||[502,504].includes(status))){
+    // Keep the failure until the independent Astro island has hydrated.
+    // Only store a public read endpoint; never retain tokens, request bodies or document URLs.
+    window.__documentaConnectionFailure={probeUrl:BASE+'/tipos-documento'};
+    window.dispatchEvent(new Event('documenta:connection-failed'));
+  }
+} }
 export async function request(path, { method = 'GET', body, auth = true, signal, headers = {}, timeoutMs = 0, credentials = 'same-origin' } = {}) {
   const token = getSession()?.token;
   if (auth && !token) throw new ApiError('Debes iniciar sesión para continuar', 401, 'UNAUTHORIZED');
@@ -69,7 +77,9 @@ export async function request(path, { method = 'GET', body, auth = true, signal,
 export async function download(path, filename) {
   const token = getSession()?.token;
   if(!token) throw new ApiError('Inicia sesión para descargar',401,'UNAUTHORIZED');
-  const response = await fetch(BASE + path, {headers:{Authorization:`Bearer ${token}`},cache:'no-store'});
+  let response;
+  try {response = await fetch(BASE + path, {headers:{Authorization:`Bearer ${token}`},cache:'no-store'});}
+  catch(error){if(error.name==='AbortError')throw error;throw new ApiError('No se pudo contactar con el servidor. Verifica tu conexión e inténtalo de nuevo.',0,'NETWORK');}
   if(!response.ok) {const body=await response.json().catch(()=>({})); throw new ApiError(body.error||'No se pudo descargar', response.status,body.code);}
   const blob = await response.blob();
   const url=URL.createObjectURL(blob); const a=document.createElement('a');
