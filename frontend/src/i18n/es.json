@@ -1297,5 +1297,10 @@
   "offlineRetryFailed": "Todavía no podemos conectar. Revisa tu conexión e inténtalo de nuevo.",
   "connectionServerUnavailable": "No podemos conectar con el servidor",
   "connectionServerFailedShort": "No se pudo contactar con el servidor",
-  "connectionServerSlowShort": "El servidor tardó demasiado"
+  "connectionServerSlowShort": "El servidor tardó demasiado",
+  "workspaceStartFailed": "El área de trabajo no pudo iniciarse. Intenta cargarla de nuevo. Si continúa, revisa tu conexión.",
+  "workspaceBootLoading": "Cargando tu espacio de trabajo...",
+  "workspaceBootSlow": "La aplicación está tardando en iniciar.",
+  "workspaceBootHelp": "Comprueba tu conexión. Puedes volver a cargar la página para intentarlo de nuevo.",
+  "workspaceNoScript": "Activa JavaScript en tu navegador para abrir tu espacio de trabajo."
 }

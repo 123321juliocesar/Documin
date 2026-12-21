@@ -1,5 +1,36 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
-import AppShell from '../components/AppShell.jsx';
+import WorkspaceEntry from '../components/WorkspaceEntry.jsx';
 ---
-<BaseLayout title="Tu espacio de trabajo · Documenta IA" privatePage={true}><AppShell client:only="react" /></BaseLayout>
+<BaseLayout title="Tu espacio de trabajo · Documenta IA" privatePage={true}>
+  <WorkspaceEntry client:only="react">
+    <main slot="fallback" class="workspace-recovery" id="workspace-boot" aria-busy="true">
+      <div data-workspace-loading class="loading" role="status"><span class="spinner" aria-hidden="true"/>Cargando tu espacio de trabajo...</div>
+      <section data-workspace-failed class="request-error-state" hidden role="alert">
+        <img src="/offline-bear.png" alt="" width="140" height="210" />
+        <div class="request-error-copy"><h2>La aplicación está tardando en iniciar.</h2><p>Comprueba tu conexión. Puedes volver a cargar la página para intentarlo de nuevo.</p></div>
+        <button type="button" class="btn btn-primary" data-workspace-retry>Intentar de nuevo</button>
+      </section>
+      <noscript><p>Activa JavaScript en tu navegador para abrir tu espacio de trabajo.</p></noscript>
+    </main>
+  </WorkspaceEntry>
+  <script is:inline>
+    (()=>{
+      const boot=document.getElementById('workspace-boot');
+      if(!boot)return;
+      const failed=()=>{
+        if(!boot.isConnected)return;
+        boot.querySelector('[data-workspace-loading]').hidden=true;
+        boot.querySelector('[data-workspace-failed]').hidden=false;
+        boot.setAttribute('aria-busy','false');
+      };
+      const timer=window.setTimeout(failed,15000);
+      const onError=event=>{if(event.target?.tagName==='SCRIPT'&&event.target.src?.includes('/_astro/'))failed();};
+      window.addEventListener('error',onError,true);
+      boot.querySelector('[data-workspace-retry]').addEventListener('click',()=>window.location.reload());
+      document.addEventListener('astro:hydrate',()=>{
+        if(!boot.isConnected){window.clearTimeout(timer);window.removeEventListener('error',onError,true);}
+      });
+    })();
+  </script>
+</BaseLayout>

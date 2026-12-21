@@ -1297,5 +1297,10 @@
   "offlineRetryFailed": "Manaraq tinkuyta atiykuchu. Tinkuyniykita qhaway hinaspa yapamanta ruray.",
   "connectionServerUnavailable": "Aypaqman mana tinkuyta atiykuchu",
   "connectionServerFailedShort": "Aypaqman mana tinkuyta atikurqanchu",
-  "connectionServerSlowShort": "Aypaqqa anchatam unaychan"
+  "connectionServerSlowShort": "Aypaqqa anchatam unaychan",
+  "workspaceStartFailed": "Llamk'ana kiti mana qallariyta atirqanchu. Yapamanta apamuy. Chayllaraq kaptinqa, tinkuyniykita qhaway.",
+  "workspaceBootLoading": "Llamk'ana kitiykita apamuchkan...",
+  "workspaceBootSlow": "Llamk'anaqa qallarinapaq unaychachkan.",
+  "workspaceBootHelp": "Tinkuyniykita qhaway. Yapamanta ruranaykipaq rap'ita musuqmanta apamuyta atinki.",
+  "workspaceNoScript": "Llamk'ana kitiykita kichanaykipaq purichiqniykipi JavaScript nisqata llamk'achiy."
 }

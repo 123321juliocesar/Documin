@@ -74,6 +74,16 @@ test('request aborts a stalled fetch at its deadline and reports REQUEST_TIMEOUT
   assert.equal(timers.cleared.length, 1);
 });
 
+test('el arranque no espera indefinidamente al perfil y no elimina la sesión por un timeout',async t=>{
+ const timers=clock(t),events=[];
+ const {api}=await loadApi(t,async(url,options)=>waitForAbort(options.signal));
+ window.dispatchEvent=event=>events.push(event.type);
+ const pending=api.me();const rejected=assert.rejects(pending,{code:'REQUEST_TIMEOUT'});
+ assert.equal([...timers.pending.values()][0].delay,12000);timers.fire();await rejected;
+ assert.ok(events.includes('documenta:connection-failed'));
+ assert.ok(!events.includes('documenta:unauthorized'));
+});
+
 test('NETWORK avisa al osito aunque el navegador siga en línea y solo conserva un endpoint público',async t=>{
  const {request}=await loadApi(t,async()=>{throw new TypeError('Failed to fetch');});
  const events=[];window.dispatchEvent=event=>events.push(event.type);
