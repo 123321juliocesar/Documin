@@ -1,0 +1,11 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import OfflineState from '../components/OfflineState.jsx';
+---
+<BaseLayout title="Sin conexión a internet · Documenta IA" privatePage={true} offlinePage={true}>
+ <main id="contenido-principal" class="offline-page"><div><OfflineState/><p id="offline-recovery-status" class="offline-detail" role="status"></p></div></main>
+ <script>
+  import {setupOfflineRecovery} from '../lib/offlineRecovery.js';
+  setupOfflineRecovery(document.querySelector('.offline-page button'),document.querySelector('#offline-recovery-status'));
+ </script>
+</BaseLayout>

@@ -29,7 +29,7 @@ export function RequestError({message='No se pudo cargar la información.',onRet
 export function ErrorState({state='error',description,action,children}){
  const connection=description?.includes('No se pudo contactar con el servidor')||description?.includes('El servidor tardó demasiado');
  const title=connection?'No podemos conectar con el servidor':state==='partial'?'Información parcial':'No se pudo cargar la información.';
- return <section className={`request-error-state is-${state}`} data-ui-state={state} role={state==='error'?'alert':'status'}>
+ return <section className={`request-error-state is-${state}${connection?' is-connection':''}`} data-ui-state={state} role={state==='error'?'alert':'status'}>
   <div className="request-error-art" aria-hidden="true">
    {connection&&<svg className="request-error-wifi" viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round"><path d="M3 10a22 22 0 0 1 23-2M7 15a15 15 0 0 1 15-2M11 20a8 8 0 0 1 6-2M16 25h.01M4 28 28 4"/></svg>}
    <img src="/offline-bear.png" width="512" height="768" alt="" loading="eager" decoding="async"/>

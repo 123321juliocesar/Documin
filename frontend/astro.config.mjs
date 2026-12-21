@@ -1,5 +1,6 @@
 import { defineConfig } from 'astro/config';
 import react from '@astrojs/react';
+import {AstroPWAIntegration} from '@vite-pwa/astro';
 import tailwindcss from '@tailwindcss/vite';
 import { loadEnv } from 'vite';
 import { fileURLToPath } from 'node:url';
@@ -12,7 +13,14 @@ const env = loadEnv(
 );
 
 export default defineConfig({
-  integrations: [react()],
+  integrations: [react(),AstroPWAIntegration({
+    strategies:'buildSW',filename:'sw.js',injectRegister:false,registerType:'prompt',
+    manifest:{id:'/',name:'Documenta IA',short_name:'Documenta IA',description:'Tus documentos. Tu control.',lang:'es',start_url:'/',scope:'/',display:'standalone',theme_color:'#000000',background_color:'#ffffff',
+      icons:[{src:'/icons/pwa-192.png',sizes:'192x192',type:'image/png',purpose:'any'},{src:'/icons/pwa-512.png',sizes:'512x512',type:'image/png',purpose:'any'},{src:'/icons/pwa-maskable.png',sizes:'512x512',type:'image/png',purpose:'maskable'}]},
+    buildSW:{swSrc:'src/sw.js',globPatterns:['_astro/**/*.{js,mjs,css,woff,woff2,png,webp,svg,jpg,jpeg,avif}','offline/index.html','offline-bear.png','brand-mark*.svg','icons/*.png']},
+    maximumFileSizeToCacheInBytes:6*1024*1024,
+    devOptions:{enabled:false},
+  })],
   i18n: {
     locales: ['es', 'qu'],
     defaultLocale: 'es',

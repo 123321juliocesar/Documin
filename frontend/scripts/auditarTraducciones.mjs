@@ -8,7 +8,7 @@ const qu = JSON.parse(fs.readFileSync(path.join(root, 'src/i18n/qu.json'), 'utf8
 const normalize = text => text.trim().replace(/\s+/g, ' ').replace(/…/g, '...');
 const known = new Set(Object.values(es).map(normalize));
 const translated = new Set(Object.values(qu).map(normalize));
-const neutral = /^(?:Documenta IA|Google|Google Gemini|Gemini|OpenAI|Español|Quechua|Arial|Calibri|Times New Roman|Georgia|Verdana|Tahoma|Courier New|Word|DOCX?|PDF|PNG|JPEG|JPG|TXT|JSON|UTC|DNI|C\.E\.|X|Y|B|I|U|S|A4|KB|GET|POST|PUT|PATCH|DELETE|NFD|Escape|Tab|AbortError|ApiError|InvalidStateError|RenderingCancelledException|Content-Type|Idempotency-Key|Authorization|no-store|no-speech)$/i;
+const neutral = /^(?:Documenta IA|MacIntel|Google|Google Gemini|Gemini|OpenAI|Español|Quechua|Arial|Calibri|Times New Roman|Georgia|Verdana|Tahoma|Courier New|Word|DOCX?|PDF|PNG|JPEG|JPG|TXT|JSON|UTC|DNI|C\.E\.|X|Y|B|I|U|S|A4|KB|GET|POST|PUT|PATCH|DELETE|NFD|Escape|Tab|AbortError|ApiError|InvalidStateError|RenderingCancelledException|Content-Type|Idempotency-Key|Authorization|no-store|no-speech)$/i;
 const visibleAttributes = new Set(['title', 'text', 'description', 'placeholder', 'data-placeholder', 'alt', 'aria-label', 'aria-description', 'aria-placeholder', 'aria-valuetext', 'label']);
 const ignoredProperties = /^(?:className|class|style|id|key|value|type|role|href|src|accept|htmlFor|color|background|backgroundColor|fontFamily|fontSize|display|gridTemplateColumns|alignItems|justifyContent|position|padding|margin|border|boxShadow|transition|animation|transform|width|height|overflow|selector|target)$/;
 const records = new Map();

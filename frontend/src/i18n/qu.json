@@ -1302,5 +1302,15 @@
   "workspaceBootLoading": "Llamk'ana kitiykita apamuchkan...",
   "workspaceBootSlow": "Llamk'anaqa qallarinapaq unaychachkan.",
   "workspaceBootHelp": "Tinkuyniykita qhaway. Yapamanta ruranaykipaq rap'ita musuqmanta apamuyta atinki.",
-  "workspaceNoScript": "Llamk'ana kitiykita kichanaykipaq purichiqniykipi JavaScript nisqata llamk'achiy."
+  "workspaceNoScript": "Llamk'ana kitiykita kichanaykipaq purichiqniykipi JavaScript nisqata llamk'achiy.",
+  "pwaOtherWindows": "Manaraq musuqchaspa, Documenta IA-pa huk ventanankunata wisq'ay.",
+  "pwaUnavailable": "Mana tinkuywan llamk'anapaq wakichiyta mana atikurqanchu. Llamk'anata llamk'achiyta qatipayta atinki.",
+  "pwaUnsaved": "Manaraq musuqchaspa, hunt'apana pampaykita waqaychay utaq tukuy.",
+  "pwaUpdateFailed": "Mana musuqchayta atikurqanchu. Tikrayniykikunata waqaychay hinaspa yapamanta ruray.",
+  "pwaInstall": "Llamk'anata churay",
+  "pwaIosInstructions": "Safari nisqapi Rakiy nisqata kichay hinaspa Qallariy pantallaman yapay nisqata akllay.",
+  "pwaUpdateReady": "Musuq kaq llamk'achinapaq kachkan.",
+  "pwaUpdate": "Llamk'anata musuqchay",
+  "pwaLater": "Qhipaman",
+  "pwaOfflineTitle": "Mana internet tinkuy kanchu · Documenta IA"
 }

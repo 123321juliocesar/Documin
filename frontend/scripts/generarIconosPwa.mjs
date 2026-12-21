@@ -1,0 +1,11 @@
+import {fileURLToPath} from 'node:url';
+import fs from 'node:fs/promises';
+import sharp from 'sharp';
+const root=new URL('../public/',import.meta.url);
+const source=await fs.readFile(new URL('brand-mark.svg',root));
+await fs.mkdir(new URL('icons/',root),{recursive:true});
+for(const size of [192,512])await sharp(source).resize(size,size).png().toFile(fileURLToPath(new URL(`icons/pwa-${size}.png`,root)));
+const mask=await sharp(source).resize(300,300).png().toBuffer();
+await sharp({create:{width:512,height:512,channels:4,background:'#000000'}}).composite([{input:mask,gravity:'center'}]).png().toFile(fileURLToPath(new URL('icons/pwa-maskable.png',root)));
+await sharp(source).resize(180,180).png().toFile(fileURLToPath(new URL('icons/pwa-apple.png',root)));
+console.log('Iconos PWA generados desde el logotipo local.');

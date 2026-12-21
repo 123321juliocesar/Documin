@@ -1302,5 +1302,15 @@
   "workspaceBootLoading": "Cargando tu espacio de trabajo...",
   "workspaceBootSlow": "La aplicación está tardando en iniciar.",
   "workspaceBootHelp": "Comprueba tu conexión. Puedes volver a cargar la página para intentarlo de nuevo.",
-  "workspaceNoScript": "Activa JavaScript en tu navegador para abrir tu espacio de trabajo."
+  "workspaceNoScript": "Activa JavaScript en tu navegador para abrir tu espacio de trabajo.",
+  "pwaOtherWindows": "Cierra las otras ventanas de Documenta IA antes de actualizar.",
+  "pwaUnavailable": "No se pudo preparar el modo sin conexión. Puedes seguir usando la aplicación.",
+  "pwaUnsaved": "Guarda o termina tu formulario antes de actualizar.",
+  "pwaUpdateFailed": "No se pudo actualizar. Guarda tus cambios e inténtalo de nuevo.",
+  "pwaInstall": "Instalar aplicación",
+  "pwaIosInstructions": "En Safari, abre Compartir y elige Añadir a pantalla de inicio.",
+  "pwaUpdateReady": "Hay una nueva versión disponible.",
+  "pwaUpdate": "Actualizar aplicación",
+  "pwaLater": "Más tarde",
+  "pwaOfflineTitle": "Sin conexión a internet · Documenta IA"
 }

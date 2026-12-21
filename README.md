@@ -86,3 +86,5 @@ cd ../frontend && npm run check && npm run check:static && npm run build
 El backend comprueba la conectividad MySQL (`SELECT 1`) antes de iniciar. El healthcheck de backend depende de que esa conexion funcione. Los archivos persistentes dependen de Cloudinary (o del driver remoto configurado), no del filesystem efimero del contenedor.
 
 El editor de Word permite escribir directamente en los párrafos de la hoja, sin análisis ni campos previos. Las ediciones manuales se autoguardan en el borrador y se conservan en versiones, restauración y descarga al guardar una versión. Se aplican sobre una copia del DOCX; el original permanece intacto. La IA conserva los párrafos editados manualmente y avisa si un campo solicitado entra en conflicto.
+
+La instalación PWA, la política de caché pública, el estado sin conexión y las pruebas en computadora/celular se documentan en [docs/PWA.md](docs/PWA.md).

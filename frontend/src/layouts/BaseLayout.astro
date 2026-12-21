@@ -1,10 +1,12 @@
 ---
 import '../styles/global.css';
 import ConnectionStatus from '../components/ConnectionStatus.jsx';
+import PwaControls from '../components/PwaControls.jsx';
 const {
   title = 'Documenta IA | Crea documentos y contratos fácilmente',
   description = 'Crea, edita y organiza documentos y contratos con plantillas dinámicas, autoguardado y asistencia de inteligencia artificial.',
   privatePage = false,
+  offlinePage = false,
 } = Astro.props;
 const localHosts = new Set(['localhost', '127.0.0.1']);
 const canonicalUrl = !privatePage && Astro.site && !localHosts.has(Astro.site.hostname)
@@ -18,7 +20,12 @@ const locale = Astro.currentLocale || 'es';
     {privatePage && <meta name="referrer" content="no-referrer" />}
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#ffffff" />
+    <meta name="theme-color" content="#000000" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/icons/pwa-apple.png" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Documenta IA" />
     <meta name="color-scheme" content="light" />
     <meta name="description" content={description} />
     <meta name="robots" content={privatePage ? 'noindex,nofollow' : 'index,follow,max-image-preview:large'} />
@@ -43,6 +50,9 @@ const locale = Astro.currentLocale || 'es';
       })} />
     )}
     <title>{title}</title>
+    <script is:inline>
+      window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();window.__documentaInstallPrompt=event;});
+    </script>
     <script is:inline>
       (() => {
         try {
@@ -105,9 +115,10 @@ const locale = Astro.currentLocale || 'es';
       <span class="sr-only" aria-live="polite" data-locale-status></span>
     </fieldset>
     <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Cambiar a modo oscuro" title="Cambiar a modo oscuro" aria-pressed="false">☾</button>
+    {!offlinePage&&<PwaControls client:load enabled={import.meta.env.PROD}/>}
     </div>
     <slot />
-    <ConnectionStatus client:load />
+    {!offlinePage&&<ConnectionStatus client:load />}
     <script is:inline>
       (() => {
         const button = document.getElementById('theme-toggle');

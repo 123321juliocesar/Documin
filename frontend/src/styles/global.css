@@ -746,6 +746,25 @@ body:has(.request-error-state) .offline-status{display:none!important}
 .offline-status p{font-size:13px;line-height:1.5;margin:0 0 14px}
 .offline-retry{min-width:164px;white-space:normal}
 .offline-status .offline-detail{font-size:12px;color:var(--muted);margin:12px 0 0}
+.offline-state{text-align:center;color:var(--ink);width:100%;max-width:420px;margin:auto}
+.offline-state h2{font-size:24px;letter-spacing:-.035em;line-height:1.2;margin:8px 0}
+.offline-state p{font-size:14px;line-height:1.5;margin:0 0 16px}
+.offline-state .offline-art{margin:0 auto 10px}
+.offline-state .offline-art img{animation:offline-breathe 4s ease-in-out infinite}
+.request-error-state.is-connection .request-error-art img{animation:offline-breathe 4s ease-in-out infinite}
+.offline-state .offline-retry{background:#000!important;color:#fff!important;border-color:#000!important}
+.offline-state .offline-wifi{color:#000;background:#fff;border-radius:50%;padding:3px}
+.offline-retry.is-checking>svg{animation:spin 1s linear infinite}
+@media(prefers-reduced-motion:reduce){.offline-retry.is-checking>svg{animation:none}}
+.offline-page{min-height:calc(100dvh - 100px);padding:50px 20px 30px;display:grid;place-items:center}
+.offline-page .offline-art{height:260px}
+.offline-detail{color:var(--muted)}
+.pwa-instructions,.pwa-update{position:fixed;z-index:115;bottom:18px;left:18px;width:min(360px,calc(100vw - 36px));padding:16px;background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);font-size:13px}
+.pwa-update p,.pwa-instructions p{margin:0 0 10px;line-height:1.5}
+.pwa-install{white-space:normal}
+@keyframes offline-breathe{0%,100%{transform:translateY(0) scale(1)}50%{transform:translateY(-3px) scale(1.025)}}
+@media(prefers-reduced-motion:reduce){.offline-state .offline-art img,.request-error-state.is-connection .request-error-art img{animation:none}}
+@media(forced-colors:active){.offline-state .offline-retry{background:ButtonFace!important;color:ButtonText!important;border-color:ButtonText!important}}
 @media(max-width:600px){.offline-status{right:16px;bottom:16px}.offline-art{height:180px}}
 .auth-v2{--auth-error:#b42335;--auth-error-bg:#fff1f2}
 :root[data-theme='dark'] .auth-v2{--auth-error:#ff9aa5;--auth-error-bg:#302024}
